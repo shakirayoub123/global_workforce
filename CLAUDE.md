@@ -44,6 +44,7 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - Web and mobile apps call the API only through `@workforce/api-client`.
 - Tests sit next to the code as `*.test.ts` (Vitest) and call `app.request()`.
 - Routes that need a signed-in user: `createRouter<AuthedEnv>()`, `router.use('*', requireAuth)` and `security: authSecurity` (from `src/middleware/auth.ts`); read the user from `c.var.user`. Better Auth's own endpoints are at `/api/v1/auth/*` (configured in `src/lib/auth.ts`).
+- Company-scoped routes (almost every business route): `createRouter<TenantEnv>()`, `router.use('*', requireAuth, requireTenant)` and `request: { headers: tenantHeadersSchema }`. The client picks the company with the `X-Company-Id` header (ids come from `GET /api/v1/me`). Services take `c.var.tenant.companyId` and run their queries in `withTenant(db, companyId, (tx) => ...)`; check `c.var.tenant.role` for role rules.
 
 ## Database conventions (`packages/db`)
 

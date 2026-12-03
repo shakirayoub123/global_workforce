@@ -4,6 +4,32 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 6: Tenant middleware
+
+No new dependencies.
+
+### D-041 The client picks the company with an `X-Company-Id` header
+
+A user can belong to several companies (plan §6.1), so the company can't come from the session alone. Web and mobile send `X-Company-Id` (a company id from `GET /api/v1/me`) on company-scoped requests. A header, rather than a path segment (`/companies/:id/...`), keeps routes short and identical for every company. Routes declare it with `request: { headers: tenantHeadersSchema }` from `@workforce/validators`, so it appears in the OpenAPI document and the generated client.
+
+### D-042 `requireTenant` checks membership, then services use `withTenant`
+
+`requireTenant` (after `requireAuth`) checks the header, then `resolveTenant()` in `src/lib/tenant.ts` confirms an **active** membership in a company whose status is `trial` or `active`, and sets `c.var.tenant = { companyId, membershipId, role }` (`TenantEnv`). The lookup itself runs inside `withTenant`, so it is limited by RLS like any tenant query. Errors: no header → 400 `COMPANY_REQUIRED`; not a UUID → 400 `VALIDATION_ERROR`; not a member, membership invited or disabled → 403 `FORBIDDEN` (one answer for all, so nobody can probe which companies exist); suspended or cancelled company → 403 `COMPANY_INACTIVE`. Trial expiry is left to the billing sprint.
+
+### D-043 One transaction per service call, not per request
+
+The middleware does **not** wrap the whole request in a transaction. In Hono an error thrown by a handler is caught inside `next()` and turned into a response, so a request-wide transaction could commit after a failed request; it would also hold a database connection while the response is built. Services open `withTenant(db, companyId, (tx) => ...)` for exactly the queries that need to be atomic. This is the existing CLAUDE.md rule; the middleware only decides _which_ company.
+
+### D-044 Role checks are not in this step
+
+`c.var.tenant.role` is available, but the RBAC middleware and permission matrix (plan §4 "rbac", §6.1) come with the first modules that need them.
+
+### D-045 Tests
+
+`apps/api/src/middleware/tenant.test.ts` mounts a test-only company-scoped route (built exactly like a real module) and proves: 401 before the header is looked at; the header is in the OpenAPI document; and, against the database in CI, each error case above plus a member seeing only their own company's projects through RLS. No product endpoint was added for this.
+
+---
+
 ## 2026-12-03 — Phase 0, Step 5: Better Auth and `GET /api/v1/me`
 
 ### D-033 New dependency: `better-auth` 1.7.29 (MIT)
