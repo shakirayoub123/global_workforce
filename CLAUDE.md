@@ -46,6 +46,12 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - Routes that need a signed-in user: `createRouter<AuthedEnv>()`, `router.use('*', requireAuth)` and `security: authSecurity` (from `src/middleware/auth.ts`); read the user from `c.var.user`. Better Auth's own endpoints are at `/api/v1/auth/*` (configured in `src/lib/auth.ts`).
 - Company-scoped routes (almost every business route): `createRouter<TenantEnv>()`, `router.use('*', requireAuth, requireTenant)` and `request: { headers: tenantHeadersSchema }`. The client picks the company with the `X-Company-Id` header (ids come from `GET /api/v1/me`). Services take `c.var.tenant.companyId` and run their queries in `withTenant(db, companyId, (tx) => ...)`; check `c.var.tenant.role` for role rules.
 
+## Web conventions (`apps/web`)
+
+- The browser calls the API only through the same-origin proxy (`/api/v1/*`, rewritten in `next.config.ts`). Client components use `api` from `@/lib/api`; server components use `getServerApi()` / `getMe()` from `@/lib/api-server` (never import that file into a client component).
+- Signed-in pages go under `src/app/(app)/`, whose layout checks the session with `getMe()`. Login and sign-up pages go under `src/app/(auth)/`.
+- UI components come from shadcn (`pnpm exec shadcn add <name>` in `apps/web`).
+
 ## Database conventions (`packages/db`)
 
 - Define tables in `packages/db/src/schema/` with Drizzle. Use the helpers in `_shared.ts`: `id()`, `...timestamps`, `tenantPolicy(t.companyId)` and `geography({ type })`.

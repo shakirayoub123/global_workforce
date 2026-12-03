@@ -67,7 +67,7 @@ jobs:
           fi
 
   database:
-    name: Database (Postgres + PostGIS, migrations, RLS and auth tests)
+    name: Database (Postgres + PostGIS, migrations, RLS, auth and end-to-end tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -111,6 +111,25 @@ jobs:
       # turbo builds the workspace packages the API tests import first (^build).
       - name: Database tests (tenant isolation, auth flow)
         run: pnpm turbo run test --filter=@workforce/db --filter=@workforce/api
+
+      - name: Start API and web (production builds)
+        run: |
+          pnpm turbo run build --filter=@workforce/api --filter=@workforce/web
+          nohup node apps/api/dist/index.js > api.log 2>&1 &
+          (cd apps/web && nohup pnpm exec next start --port 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8787/api/v1/health >/dev/null && curl -sf http://localhost:3000/login >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat api.log web.log
+          exit 1
+
+      - name: End-to-end smoke test (sign up, dashboard, sign out)
+        run: bash scripts/smoke-web.sh
+
+      - name: Server logs
+        if: failure()
+        run: cat api.log web.log || true
 
       - name: Stop database
         if: always()

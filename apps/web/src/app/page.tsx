@@ -1,24 +1,5 @@
-import { api } from '@/lib/api';
+import { redirect } from 'next/navigation';
 
-// Always check the API at request time, never at build time.
-export const dynamic = 'force-dynamic';
-
-async function getApiStatus(): Promise<'ok' | 'unreachable'> {
-  try {
-    const { data } = await api.GET('/api/v1/health', { cache: 'no-store' });
-    return data?.status === 'ok' ? 'ok' : 'unreachable';
-  } catch {
-    return 'unreachable';
-  }
-}
-
-export default async function Home() {
-  const status = await getApiStatus();
-
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-      <h1 className="text-2xl font-semibold">Workforce</h1>
-      <p className="text-muted-foreground">API: {status}</p>
-    </main>
-  );
+export default function Home() {
+  redirect('/dashboard');
 }

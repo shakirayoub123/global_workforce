@@ -4,6 +4,34 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 7: Login page and empty dashboard
+
+No new npm dependencies. shadcn `input`, `label` and `card` were added (copied source files using the existing `@base-ui/react`).
+
+### D-046 The web app proxies `/api/v1/*` to the API (same origin)
+
+`next.config.ts` rewrites `/api/v1/:path*` to `${API_URL}/api/v1/:path*`. The browser only talks to the web app's origin, so Better Auth's session cookie is first-party on the web domain: no CORS, and no cross-site cookie blocking (Safari ITP, third-party cookie phase-out) when web and API end up on different domains. Mobile still calls the API directly with bearer tokens. `API_URL` is read when the web app is **built** (rewrites are compiled into the build), so it is declared on turbo's `build` env; `NEXT_PUBLIC_API_URL` is no longer used and was removed from `.env.example`.
+
+### D-047 How the web app calls the API
+
+- Client components: `api` from `@/lib/api` (generated client, same-origin base URL).
+- Server components: `getServerApi()` / `getMe()` from `@/lib/api-server`, which call `API_URL` directly and forward the visitor's cookies. `getMe()` is wrapped in React `cache()`, so the layout and page share one `GET /api/v1/me` per request.
+- Better Auth's sign-up/sign-in/sign-out aren't in the OpenAPI document (D-037), so `@/lib/auth-client` calls them with `fetch` (three small functions) instead of adding `better-auth`'s client package to the web app.
+
+### D-048 Route protection
+
+`src/proxy.ts` (Next 16's renamed middleware) sends visitors **without** a session cookie to `/login`; it is optimistic only. The real check is `getMe()` in the `(app)` layout (401 → `/login`), which also catches expired or revoked sessions. Signed-in visitors on `/login` and `/signup` are sent to `/dashboard` by the `(auth)` layout using the real check, never by the cookie alone, which would loop on a stale cookie.
+
+### D-049 What the screens contain
+
+`/login`, `/signup` (name, email, password), and `/dashboard` inside an app shell: the collapsible sidebar from plan §8 (Dashboard active; Projects, Workers, Attendance, Leave, Inventory, Payroll and Settings shown as "Soon" with no links, so nothing 404s), a header with the company name, user and sign-out, a welcome heading and either the user's companies with their role or an empty state. Creating a company and choosing between companies come in Sprint S1. `/` redirects to `/dashboard`. An `error.tsx` covers the API being unreachable.
+
+### D-050 End-to-end smoke test in CI
+
+`scripts/smoke-web.sh` (bash + curl, no new dependency) runs in CI's database job against production builds of the API and web app: sign up through the web app's proxy, check the dashboard shows the user and the empty state, sign out, and check the old session cookie is refused. A browser test runner (e.g. Playwright) can replace it when the UI grows.
+
+---
+
 ## 2026-12-03 — Phase 0, Step 6: Tenant middleware
 
 No new dependencies.
