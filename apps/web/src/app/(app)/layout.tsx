@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       <SidebarProvider>
         <AppSidebar me={me} />
         <SidebarInset className="min-w-0">
-          <AppHeader />
+          <AppHeader user={me.user} />
           <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
         </SidebarInset>
       </SidebarProvider>

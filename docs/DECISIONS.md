@@ -4,6 +4,14 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Enterprise theme: brand colour and shell
+
+### D-054 Stay on Tailwind + shadcn (not Material UI); blue brand on slate
+
+The product owner asked for an enterprise, user-friendly dashboard and offered Material UI or Tailwind. We stay on Tailwind + shadcn: everything is already built on it, it stays fully MIT (MUI's advanced data grid and date-range pickers are paid MUI X Pro/Premium), and pages stay light for field phones. Mixing both would mean two styling systems. The palette moves from monochrome to a **blue brand (Tailwind blue-600, blue-500 in dark) on slate neutrals**, with a blue-tinted active state in the sidebar. The header gains notifications (empty state until the notification service exists), help (items marked "Soon") and a user menu. The dashboard gains today's date, colour-coded stat tiles and a "Getting started" checklist whose steps tick off from real data (`/me`) and name the sprint where the rest arrive. No new dependencies. A wider enterprise kit (data tables, command palette, toasts) was proposed and deferred by the product owner ("theme only for now").
+
+---
+
 ## 2026-12-03 — Web theme modelled on OrbynAdmin
 
 ### D-051 Look and layout follow OrbynAdmin (MIT)

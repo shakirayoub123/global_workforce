@@ -32,7 +32,9 @@ function UserBlock({ user }: { user: Me['user'] }) {
   return (
     <>
       <Avatar className="size-8 rounded-lg">
-        <AvatarFallback className="rounded-lg">{initials(user.name)}</AvatarFallback>
+        <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-semibold text-primary">
+          {initials(user.name)}
+        </AvatarFallback>
       </Avatar>
       <div className="grid flex-1 text-left leading-tight">
         <span className="truncate text-sm font-medium">{user.name}</span>
