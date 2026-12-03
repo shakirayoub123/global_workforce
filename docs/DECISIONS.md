@@ -4,6 +4,44 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 5: Better Auth and `GET /api/v1/me`
+
+### D-033 New dependency: `better-auth` 1.7.29 (MIT)
+
+The plan's auth library. 1.7.29 is the current stable release (1.8 is beta). Its own dependencies are MIT (`@better-auth/*`, `better-call`, `kysely`, `jose`, `@noble/*`, `nanostores`, `defu`, `rou3`). Telemetry is off (`telemetry: { enabled: false }`, also the default). `apps/api` now also depends on `@workforce/db` (workspace).
+
+### D-034 Scope of this step
+
+Plan §12 "first week" item 3: Better Auth wired into the Hono API plus `GET /api/v1/me`. **Email + password only**, with `requireEmailVerification: false` until an email service exists. Not in this step (later sprints): company sign-up (`POST /companies`), invitations, worker PIN login, email OTP, 2FA, the `devices` table, the tenant middleware (item 4) and the web login page (item 5).
+
+### D-035 Better Auth maps onto our tables; ids are UUIDv7
+
+- Drizzle adapter with `usePlural: true`: Better Auth's `user` is our `users` table (fields already match, D-028). New tables `sessions`, `accounts` (password hash lives here, scrypt), `verifications` — migration 0003.
+- `advanced.database.generateId` uses `newId()`, so auth rows get UUIDv7 ids like everything else.
+- The auth tables are system tables: no `company_id`, no `deleted_at` (Better Auth hard-deletes expired sessions and used tokens), FKs to `users` with `ON DELETE CASCADE`. RLS is enabled with no policy, and migration 0004 revokes all privileges from `workforce_tenant`, so tenant-scoped code cannot read session tokens or password hashes (tested).
+
+### D-036 Web cookies + mobile bearer tokens
+
+The `bearer` plugin (plan §4.4): sign-in returns the session token in the `set-auth-token` header (exposed via CORS); mobile sends `Authorization: Bearer <token>`. Web uses the `better-auth.session_token` cookie. Both work on every protected route.
+
+### D-037 Auth routes live at `/api/v1/auth/*` and are not in our OpenAPI document
+
+Better Auth's handler is mounted at `/api/v1/auth/*` (`sign-up/email`, `sign-in/email`, `sign-out`, `get-session`, …). They are Better Auth's own routes, not `createRoute()` routes, so they do not appear in `openapi.json` or `@workforce/api-client`; clients call them directly (or with Better Auth's client in the web step). Their errors are already `{ code, message }` (e.g. `INVALID_EMAIL_OR_PASSWORD`). The OpenAPI document declares `cookieAuth` and `bearerAuth` security schemes.
+
+### D-038 Protected routes: `requireAuth` + `AuthedEnv`
+
+`src/middleware/auth.ts` exports `requireAuth` (401 `UNAUTHORIZED` without a valid session; otherwise sets `c.var.user`/`c.var.session`) and `authSecurity` for route docs. Protected modules use `createRouter<AuthedEnv>()` so `c.var.user` is typed non-null. `GET /api/v1/me` returns the user and all their memberships (company id, name, slug, role, status); it is a system query on `db` limited to the signed-in user's own rows.
+
+### D-039 API environment variables
+
+`env.ts` adds `API_URL`, `DATABASE_URL` and `BETTER_AUTH_SECRET` (min 32 characters). They have development defaults (matching `.env.example`) so the API and its non-database tests run without a `.env`; with `NODE_ENV=production` the API refuses to start unless all URLs and the secret are set explicitly and the secret is not the dev one. `.env.example`'s secret placeholder is now 32+ characters, as Better Auth requires.
+
+### D-040 Auth tests
+
+`apps/api/src/modules/me/me.test.ts`: without a database it checks 401 and the OpenAPI entry; with `DATABASE_URL` (CI's database job) it signs up, calls `/me` with the cookie, signs in and calls `/me` with the bearer token, rejects a wrong password and an unknown token, checks only a hash is stored, and checks sign-out revokes the token. CI's database job now runs `turbo run test` for `@workforce/db` and `@workforce/api` (turbo builds the workspace packages first).
+
+---
+
 ## 2026-12-03 — Phase 0, Step 4: Drizzle schema, migrations, tenant isolation
 
 ### D-026 New dependencies (`packages/db`)

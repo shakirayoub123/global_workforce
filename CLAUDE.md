@@ -43,6 +43,7 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - After changing any route or schema, run `pnpm api:generate` and commit `packages/api-client/openapi.json` and `src/schema.ts`.
 - Web and mobile apps call the API only through `@workforce/api-client`.
 - Tests sit next to the code as `*.test.ts` (Vitest) and call `app.request()`.
+- Routes that need a signed-in user: `createRouter<AuthedEnv>()`, `router.use('*', requireAuth)` and `security: authSecurity` (from `src/middleware/auth.ts`); read the user from `c.var.user`. Better Auth's own endpoints are at `/api/v1/auth/*` (configured in `src/lib/auth.ts`).
 
 ## Database conventions (`packages/db`)
 

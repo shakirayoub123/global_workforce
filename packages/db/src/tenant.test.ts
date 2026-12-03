@@ -5,12 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Db } from './client.ts';
 import { newId } from './ids.ts';
 import {
+  accounts,
   attendanceEvents,
   companies,
   memberships,
   projectSites,
   projects,
+  sessions,
   users,
+  verifications,
 } from './schema/index.ts';
 import { withTenant } from './tenant.ts';
 
@@ -227,6 +230,14 @@ describe.skipIf(!url)('tenant isolation (Row Level Security)', () => {
       where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
         and c.relname not in ('spatial_ref_sys', '__drizzle_migrations')`);
     expect(result.rows.map((r) => r.table)).toEqual([]);
+  });
+
+  it('keeps auth tables (sessions, password hashes, tokens) out of tenant reach', async () => {
+    for (const table of [sessions, accounts, verifications]) {
+      await expect(
+        withTenant(db, a.company, (tx) => tx.select().from(table).limit(1)),
+      ).rejects.toMatchObject(insufficientPrivilege);
+    }
   });
 
   it('rejects a companyId that is not a UUID', async () => {

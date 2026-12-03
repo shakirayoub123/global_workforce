@@ -67,7 +67,7 @@ jobs:
           fi
 
   database:
-    name: Database (Postgres + PostGIS, migrations, RLS tests)
+    name: Database (Postgres + PostGIS, migrations, RLS and auth tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -108,8 +108,9 @@ jobs:
       - name: Migrations are idempotent (second run is a no-op)
         run: pnpm db:migrate
 
-      - name: Database tests (tenant isolation)
-        run: pnpm --filter @workforce/db test
+      # turbo builds the workspace packages the API tests import first (^build).
+      - name: Database tests (tenant isolation, auth flow)
+        run: pnpm turbo run test --filter=@workforce/db --filter=@workforce/api
 
       - name: Stop database
         if: always()

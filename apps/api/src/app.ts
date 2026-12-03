@@ -1,9 +1,11 @@
 import { cors } from 'hono/cors';
 import { requestId } from 'hono/request-id';
+import { AUTH_BASE_PATH, auth } from './lib/auth.ts';
 import { createRouter } from './lib/create-router.ts';
 import { env } from './lib/env.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { meRoutes } from './modules/me/routes.ts';
 
 export const API_PREFIX = '/api/v1';
 
@@ -17,13 +19,34 @@ export const app = createRouter();
 app.use('*', requestId());
 app.use(
   `${API_PREFIX}/*`,
-  cors({ origin: env.APP_URL, credentials: true, exposeHeaders: ['X-Request-Id'] }),
+  cors({
+    origin: env.APP_URL,
+    credentials: true,
+    // set-auth-token: the session token the bearer plugin returns on sign-in.
+    exposeHeaders: ['X-Request-Id', 'set-auth-token'],
+  }),
 );
+
+// Better Auth endpoints (sign-up/email, sign-in/email, sign-out, get-session, ...).
+// They are Better Auth's own routes, so they are not in this OpenAPI document.
+app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, (c) => auth.handler(c.req.raw));
 
 // Modules
 app.route(`${API_PREFIX}/health`, healthRoutes);
+app.route(`${API_PREFIX}/me`, meRoutes);
 
 // OpenAPI document (source for @workforce/api-client)
+app.openAPIRegistry.registerComponent('securitySchemes', 'cookieAuth', {
+  type: 'apiKey',
+  in: 'cookie',
+  name: 'better-auth.session_token',
+  description: 'Web: session cookie set by sign-in.',
+});
+app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
+  type: 'http',
+  scheme: 'bearer',
+  description: 'Mobile: the token from the set-auth-token header returned by sign-in.',
+});
 app.doc31(`${API_PREFIX}/openapi.json`, openApiConfig);
 
 app.notFound(notFoundHandler);

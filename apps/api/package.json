@@ -15,7 +15,9 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@hono/zod-openapi": "1.6.3",
+    "@workforce/db": "workspace:*",
     "@workforce/validators": "workspace:*",
+    "better-auth": "1.7.29",
     "hono": "4.13.23",
     "zod": "4.6.7"
   },
