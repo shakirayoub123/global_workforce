@@ -1,0 +1,26 @@
+{
+  "name": "workforce",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@workforce/config": "workspace:*",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
+    "typescript": "6.0.3"
+  },
+  "prettier": "@workforce/config/prettier"
+}
