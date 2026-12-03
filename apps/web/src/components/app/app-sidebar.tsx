@@ -16,19 +16,19 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
-import type { Me } from '@/lib/api-server';
+import type { CurrentMembership, Me } from '@/lib/api-server';
 import { CompanySwitcher } from './company-switcher';
 import { navGroups, type NavItem } from './nav';
 import { NavUser } from './nav-user';
 
 /** App sidebar, laid out like OrbynAdmin: company switcher, grouped menu, user menu. */
-export function AppSidebar({ me }: { me: Me }) {
+export function AppSidebar({ me, current }: { me: Me; current: CurrentMembership }) {
   const pathname = usePathname();
 
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
-        <CompanySwitcher memberships={me.memberships} />
+        <CompanySwitcher memberships={me.memberships} current={current} />
       </SidebarHeader>
 
       <SidebarContent className="overscroll-contain">
@@ -36,9 +36,11 @@ export function AppSidebar({ me }: { me: Me }) {
           <SidebarGroup key={group.label}>
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
             <SidebarMenu>
-              {group.items.map((item) => (
-                <NavEntry key={item.title} item={item} pathname={pathname} />
-              ))}
+              {group.items
+                .filter((item) => !item.roles || item.roles.includes(current.role))
+                .map((item) => (
+                  <NavEntry key={item.title} item={item} pathname={pathname} />
+                ))}
             </SidebarMenu>
           </SidebarGroup>
         ))}

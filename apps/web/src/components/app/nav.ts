@@ -1,3 +1,4 @@
+import type { MembershipRole } from '@workforce/validators';
 import {
   CalendarCheck,
   CalendarDays,
@@ -6,6 +7,7 @@ import {
   Package,
   Settings,
   Users,
+  UsersRound,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,6 +17,8 @@ export type NavItem = {
   icon: LucideIcon;
   /** Omitted while the module isn't built yet: shown as "Soon", not linked. */
   url?: string;
+  /** Only these roles see the item (default: everyone). The API enforces access too. */
+  roles?: MembershipRole[];
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -43,6 +47,9 @@ export const navGroups: NavGroup[] = [
   },
   {
     label: 'Company',
-    items: [{ title: 'Settings', icon: Settings }],
+    items: [
+      { title: 'Team', icon: UsersRound, url: '/team', roles: ['admin', 'manager'] },
+      { title: 'Settings', icon: Settings },
+    ],
   },
 ];

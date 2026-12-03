@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CreateCompanyForm } from '@/components/onboarding/create-company-form';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { getMe } from '@/lib/api-server';
+import { getCurrentMembership, getMe } from '@/lib/api-server';
 
 export const metadata: Metadata = { title: 'Set up your company' };
 
@@ -15,7 +15,8 @@ export const metadata: Metadata = { title: 'Set up your company' };
 export default async function OnboardingPage() {
   const me = await getMe();
   if (!me) redirect('/login');
-  const firstCompany = me.memberships.length === 0;
+  // No active company yet (new user, or disabled everywhere): no way back to the dashboard.
+  const firstCompany = !(await getCurrentMembership());
 
   return (
     <main className="flex min-h-svh flex-col gap-6 bg-muted/40 p-6 md:p-10">

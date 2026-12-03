@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end smoke test through the web app (as a browser would use it):
-# sign up -> company setup -> dashboard shows user and company -> sign out -> old session refused.
+# sign up -> company setup -> dashboard -> team page -> switch company -> sign out -> old session refused.
 # Needs the API, the web app and a migrated database running. Used by CI's database job.
 set -euo pipefail
 
@@ -34,6 +34,7 @@ code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" \
   -H 'Content-Type: application/json' -H "Origin: $WEB" \
   -d "{\"name\":\"$COMPANY\",\"timezone\":\"Asia/Kolkata\"}" "$WEB/api/v1/companies")
 [ "$code" = 201 ] || { cat "$BODY"; fail "create company returned $code"; }
+FIRST_ID=$(grep -o '"company":{"id":"[^"]*"' "$BODY" | cut -d'"' -f6)
 
 echo "4. The dashboard renders for the signed-in admin"
 code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" "$WEB/dashboard")
@@ -43,7 +44,26 @@ grep -q "$EMAIL" "$BODY" || fail "dashboard doesn't show the signed-in user's em
 grep -q "$COMPANY" "$BODY" || fail "dashboard doesn't show the new company"
 grep -q 'Getting started' "$BODY" || fail "dashboard is missing the setup checklist"
 
-echo "5. Sign out; the old session cookie no longer opens the dashboard"
+echo "5. The Team page lists the admin"
+code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" "$WEB/team")
+[ "$code" = 200 ] || fail "team page returned $code"
+grep -q "$EMAIL" "$BODY" || fail "team page doesn't list the admin"
+
+echo "6. With a second company, the remembered company picks what the Team page shows"
+SECOND="Smoke Two $RANDOM"
+code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" \
+  -H 'Content-Type: application/json' -H "Origin: $WEB" \
+  -d "{\"name\":\"$SECOND\"}" "$WEB/api/v1/companies")
+[ "$code" = 201 ] || { cat "$BODY"; fail "second company returned $code"; }
+SECOND_ID=$(grep -o '"company":{"id":"[^"]*"' "$BODY" | cut -d'"' -f6)
+SESSION=$(awk '$6 ~ /session_token$/ { print $6 "=" $7 }' "$JAR")
+[ -n "$FIRST_ID" ] && [ -n "$SECOND_ID" ] && [ -n "$SESSION" ] || fail "could not read the company id or session cookie"
+for pick in "$FIRST_ID:$COMPANY" "$SECOND_ID:$SECOND"; do
+  curl -s -o "$BODY" -H "Cookie: $SESSION; wf_company=${pick%%:*}" "$WEB/team"
+  grep -Eq "Everyone in (<!-- -->)?${pick#*:}" "$BODY" || fail "team page isn't showing ${pick#*:}"
+done
+
+echo "7. Sign out; the old session cookie no longer opens the dashboard"
 cp "$JAR" "$OLD_JAR"
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
   -H 'Content-Type: application/json' -H "Origin: $WEB" -d '{}' "$WEB/api/v1/auth/sign-out")
@@ -51,4 +71,4 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
 location=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$OLD_JAR" "$WEB/dashboard")
 [[ "$location" == */login ]] || fail "old session still opens the dashboard (redirect: '$location')"
 
-echo "OK: sign up -> company setup -> dashboard -> sign out"
+echo "OK: sign up -> company setup -> dashboard -> team -> switch company -> sign out"

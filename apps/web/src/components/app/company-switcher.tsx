@@ -2,6 +2,7 @@
 
 import { Building2, Check, ChevronsUpDown, Plus } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,14 +18,30 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
-import type { Me } from '@/lib/api-server';
+import type { CurrentMembership, Me } from '@/lib/api-server';
+import { rememberCompany } from '@/lib/current-company';
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', worker: 'Worker' } as const;
 
-/** Top of the sidebar: the current company, and a link to create another. Switching arrives later in Sprint S1. */
-export function CompanySwitcher({ memberships }: { memberships: Me['memberships'] }) {
+const STATUS_LABEL = { invited: 'Invited', disabled: 'Access removed' } as const;
+
+/** Top of the sidebar: the current company, switching between companies, and creating another. */
+export function CompanySwitcher({
+  memberships,
+  current,
+}: {
+  memberships: Me['memberships'];
+  current: CurrentMembership;
+}) {
   const { isMobile } = useSidebar();
-  const current = memberships[0];
+  const router = useRouter();
+
+  function switchTo(companyId: string) {
+    if (companyId === current.companyId) return;
+    rememberCompany(companyId);
+    router.push('/dashboard');
+    router.refresh();
+  }
 
   return (
     <SidebarMenu>
@@ -42,11 +59,9 @@ export function CompanySwitcher({ memberships }: { memberships: Me['memberships'
               <Building2 className="size-5" />
             </div>
             <div className="grid flex-1 text-left leading-tight">
-              <span className="truncate font-semibold tracking-tight">
-                {current?.companyName ?? 'Workforce'}
-              </span>
+              <span className="truncate font-semibold tracking-tight">{current.companyName}</span>
               <span className="truncate text-xs text-muted-foreground">
-                {current ? ROLE_LABEL[current.role] : 'No company yet'}
+                {ROLE_LABEL[current.role]}
               </span>
             </div>
             <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
@@ -65,17 +80,22 @@ export function CompanySwitcher({ memberships }: { memberships: Me['memberships'
                 </DropdownMenuItem>
               )}
               {memberships.map((m) => (
-                <DropdownMenuItem key={m.companyId} className="gap-2 p-2">
+                <DropdownMenuItem
+                  key={m.companyId}
+                  className="gap-2 p-2"
+                  disabled={m.status !== 'active'}
+                  onClick={() => switchTo(m.companyId)}
+                >
                   <div className="flex size-6 items-center justify-center rounded-md border">
                     <Building2 className="size-3.5" />
                   </div>
                   <div className="grid flex-1 leading-tight">
                     <span className="truncate text-sm font-medium">{m.companyName}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {ROLE_LABEL[m.role]}
+                      {m.status === 'active' ? ROLE_LABEL[m.role] : STATUS_LABEL[m.status]}
                     </span>
                   </div>
-                  {m.companyId === current?.companyId && <Check className="size-4" />}
+                  {m.companyId === current.companyId && <Check className="size-4" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

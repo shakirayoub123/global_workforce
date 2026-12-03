@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Sprint S1, Step 2: Team page and company switching
+
+### D-061 Members API and who may use it
+
+`GET /api/v1/members`, `GET /api/v1/members/{id}` and `PATCH /api/v1/members/{id}` (plan §6.1) are company-scoped (`requireAuth` + `requireTenant`) and run under `withTenant`, so another company's member is a 404. Admins and managers may read; only admins may change role or status. Workers get 403. Role checks use a reusable `requireRole(...roles)` middleware (`src/middleware/rbac.ts`), attached per route so the OpenAPI document still lists each route. The list is unpaged for now (companies are small until Sprint S2 adds worker profiles); it puts admins first, then sorts by name.
+
+### D-062 Nobody changes their own role or status
+
+`PATCH` on your own membership is rejected with 422 `CANNOT_CHANGE_SELF`. That alone guarantees a company keeps at least one active admin: the only person who can demote or disable an admin is another active admin. `invited` is set only by invitations (S1.3): PATCH accepts status `active` or `disabled`, and changing an invited member's status is rejected with 422 `MEMBER_INVITED`. Disabling takes effect on the next request, because `requireTenant` requires an active membership.
+
+### D-063 Current company remembered in a `wf_company` cookie
+
+The company switcher sets a `wf_company` cookie (a company id; not httpOnly, `SameSite=Lax`, one year) and refreshes. Server pages use `getCurrentMembership()`, which picks the remembered company if the user is still active in it, else their first active one. The cookie is only a preference: the API checks membership on every request through `X-Company-Id`. Creating a company also switches to it. Users with no active membership (new, or disabled everywhere) are sent to `/onboarding`. Companies where the user is invited or disabled show in the switcher but can't be picked.
+
+### D-064 Team page
+
+`/team` is listed under "Company" in the sidebar, for admins and managers only (nav items can now list `roles`). Workers who open it directly see a "No access" card. The table is shadcn `table` (markup only, no new dependency), with client-side search over name, email and employee code. Admins get an actions menu per row (change role; disable or restore access); it isn't shown on their own row, and the API enforces the same rules. CI's web smoke test now also opens `/team` and checks that the `wf_company` cookie switches between two companies.
+
+---
+
 ## 2026-12-03 — Sprint S1, Step 1: Create company
 
 ### D-057 `POST /api/v1/companies`

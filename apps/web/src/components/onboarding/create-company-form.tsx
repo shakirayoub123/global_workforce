@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
+import { rememberCompany } from '@/lib/current-company';
 
 /** Common zones for our customers; the API accepts any IANA zone. */
 const TIME_ZONES = [
@@ -47,6 +48,7 @@ export function CreateCompanyForm({ firstCompany }: { firstCompany: boolean }) {
         body: { name: String(form.get('name')), timezone: String(form.get('timezone')) },
       });
       if (data) {
+        rememberCompany(data.company.id); // work in the new company
         router.replace('/dashboard');
         router.refresh();
         return;
