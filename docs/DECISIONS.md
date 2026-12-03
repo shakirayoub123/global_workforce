@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Sprint S1, Step 1: Create company
+
+### D-057 `POST /api/v1/companies`
+
+Creates a company (status `trial`, `trial_ends_at` = now + 14 days, plan §6.1) and an **admin** membership for the signed-in user, in one transaction. Body: `name` (2–100 characters, trimmed) and `timezone` (any IANA zone the runtime knows; default `Asia/Kolkata`). Signed-in but **not** company-scoped (no `X-Company-Id`): the company doesn't exist yet, so it runs on `db` as system work (CLAUDE.md allows this; commented in the service). Currency stays the column default (INR) until billing.
+
+### D-058 Company slug = future worker "company code"
+
+Each company gets a unique, URL-safe slug from its name (`Acme Builders Pvt. Ltd.` → `acme-builders-pvt-ltd`, max 40 characters). Duplicates get `-2` … `-9`, then a random suffix. A unique-constraint race between two sign-ups is retried (up to 3 times, then 409). Workers will type this code at PIN login (S1.4).
+
+### D-059 Every signed-in page needs a company: `/onboarding`
+
+The `(app)` layout redirects signed-in users with no memberships to `/onboarding`; sign-up goes straight there. The page lives outside `(app)` so the redirect can't loop, and it doubles as "create another company" (linked from the company switcher). Users who join through an invitation (S1.3) arrive with a membership, so they skip it. The dashboard's "not part of a company yet" box is gone, since it can no longer be reached. The time-zone picker lists the zones our customers are most likely to use; the API accepts any IANA zone.
+
+### D-060 `apps/web` depends on `@workforce/validators`
+
+The web app now imports shared constants and types from `@workforce/validators` (workspace package, no new outside dependency), as CLAUDE.md intends for web and mobile.
+
+---
+
 ## 2026-12-03 — Local database without Docker; dev seed
 
 ### D-055 Portable Postgres + PostGIS for Windows (`pnpm db:local`)

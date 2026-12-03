@@ -10,6 +10,8 @@ import { getMe } from '@/lib/api-server';
 export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const me = await getMe();
   if (!me) redirect('/login');
+  // Every signed-in page needs a company: set one up first.
+  if (me.memberships.length === 0) redirect('/onboarding');
 
   return (
     <TooltipProvider delay={0}>

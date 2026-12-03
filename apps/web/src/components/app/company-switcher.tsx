@@ -1,6 +1,7 @@
 'use client';
 
 import { Building2, Check, ChevronsUpDown, Plus } from 'lucide-react';
+import Link from 'next/link';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,7 +21,7 @@ import type { Me } from '@/lib/api-server';
 
 const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', worker: 'Worker' } as const;
 
-/** Top of the sidebar: the current company. Switching and creating companies arrive in Sprint S1. */
+/** Top of the sidebar: the current company, and a link to create another. Switching arrives later in Sprint S1. */
 export function CompanySwitcher({ memberships }: { memberships: Me['memberships'] }) {
   const { isMobile } = useSidebar();
   const current = memberships[0];
@@ -79,12 +80,11 @@ export function CompanySwitcher({ memberships }: { memberships: Me['memberships'
               ))}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem disabled className="gap-2 p-2">
+            <DropdownMenuItem className="gap-2 p-2" render={<Link href="/onboarding" />}>
               <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
                 <Plus className="size-3.5" />
               </div>
               <span className="flex-1">Create company</span>
-              <span className="text-[10px] tracking-wide uppercase">Soon</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

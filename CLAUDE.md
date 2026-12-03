@@ -49,7 +49,7 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 ## Web conventions (`apps/web`)
 
 - The browser calls the API only through the same-origin proxy (`/api/v1/*`, rewritten in `next.config.ts`). Client components use `api` from `@/lib/api`; server components use `getServerApi()` / `getMe()` from `@/lib/api-server` (never import that file into a client component).
-- Signed-in pages go under `src/app/(app)/`, whose layout checks the session with `getMe()`. Login and sign-up pages go under `src/app/(auth)/`.
+- Signed-in pages go under `src/app/(app)/`, whose layout checks the session with `getMe()` and sends users without a company to `/onboarding` (in `src/app/(onboarding)/`). Login and sign-up pages go under `src/app/(auth)/`.
 - UI components come from shadcn (`pnpm exec shadcn add <name>` in `apps/web`).
 
 ## Database conventions (`packages/db`)

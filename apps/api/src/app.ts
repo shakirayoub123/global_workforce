@@ -4,6 +4,7 @@ import { AUTH_BASE_PATH, auth } from './lib/auth.ts';
 import { createRouter } from './lib/create-router.ts';
 import { env } from './lib/env.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
+import { companiesRoutes } from './modules/companies/routes.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { meRoutes } from './modules/me/routes.ts';
 
@@ -34,6 +35,7 @@ app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, (c) => auth.handler(c.req.raw));
 // Modules
 app.route(`${API_PREFIX}/health`, healthRoutes);
 app.route(`${API_PREFIX}/me`, meRoutes);
+app.route(`${API_PREFIX}/companies`, companiesRoutes);
 
 // OpenAPI document (source for @workforce/api-client)
 app.openAPIRegistry.registerComponent('securitySchemes', 'cookieAuth', {

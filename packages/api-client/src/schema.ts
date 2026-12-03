@@ -106,6 +106,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a company
+         * @description Starts a 14-day trial and makes the signed-in user its admin. Not company-scoped: no X-Company-Id needed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCompanyRequest"];
+                };
+            };
+            responses: {
+                /** @description The new company and the admin membership */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreateCompanyResponse"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -148,6 +227,35 @@ export interface components {
         MembershipRole: "admin" | "manager" | "worker";
         /** @enum {string} */
         MembershipStatus: "invited" | "active" | "disabled";
+        CreateCompanyResponse: {
+            company: components["schemas"]["Company"];
+            membership: {
+                /** Format: uuid */
+                id: string;
+                role: components["schemas"]["MembershipRole"];
+            };
+        };
+        Company: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            timezone: string;
+            currency: string;
+            status: components["schemas"]["CompanyStatus"];
+            /** Format: date-time */
+            trialEndsAt: string | null;
+        };
+        /** @enum {string} */
+        CompanyStatus: "trial" | "active" | "suspended" | "cancelled";
+        CreateCompanyRequest: {
+            name: string;
+            /**
+             * @description IANA time zone for shifts, lateness and payroll
+             * @default Asia/Kolkata
+             */
+            timezone: string;
+        };
     };
     responses: never;
     parameters: never;

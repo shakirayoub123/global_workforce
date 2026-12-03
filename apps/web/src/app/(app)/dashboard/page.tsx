@@ -50,15 +50,14 @@ export default async function DashboardPage() {
   if (!me) redirect('/login');
 
   const firstName = me.user.name.split(' ')[0];
-  const hasCompany = me.memberships.length > 0;
 
   const steps: SetupStep[] = [
     { title: 'Create your account', description: 'You’re signed in.', done: true },
     {
       title: 'Set up your company',
       description: 'Company name, time zone and your 14-day trial.',
-      done: hasCompany,
-      available: 'Sprint 1',
+      // The (app) layout sends users without a company to /onboarding first.
+      done: me.memberships.length > 0,
     },
     {
       title: 'Add a project site',
@@ -111,41 +110,26 @@ export default async function DashboardPage() {
         </div>
 
         <div className="lg:col-span-2">
-          {hasCompany ? (
-            <Card className="h-full">
-              <CardHeader>
-                <CardTitle>Your companies</CardTitle>
-                <CardDescription>Every company you belong to.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ul className="divide-y">
-                  {me.memberships.map((m) => (
-                    <li key={m.companyId} className="flex items-center gap-3 py-3">
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Building2 className="size-4" />
-                      </div>
-                      <span className="min-w-0 flex-1 truncate font-medium">{m.companyName}</span>
-                      {m.status !== 'active' && <Badge variant="outline">{m.status}</Badge>}
-                      <Badge variant="secondary">{ROLE_LABEL[m.role]}</Badge>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card className="h-full">
-              <CardContent className="flex h-full flex-col items-center justify-center gap-3 py-10 text-center">
-                <div className="rounded-full bg-primary/10 p-3 text-primary">
-                  <Building2 className="size-6" />
-                </div>
-                <div className="font-medium">You&apos;re not part of a company yet</div>
-                <p className="max-w-sm text-sm text-muted-foreground">
-                  Setting up your company and inviting your team is coming next. Ask your admin for
-                  an invite if your company already uses Workforce.
-                </p>
-              </CardContent>
-            </Card>
-          )}
+          <Card className="h-full">
+            <CardHeader>
+              <CardTitle>Your companies</CardTitle>
+              <CardDescription>Every company you belong to.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="divide-y">
+                {me.memberships.map((m) => (
+                  <li key={m.companyId} className="flex items-center gap-3 py-3">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Building2 className="size-4" />
+                    </div>
+                    <span className="min-w-0 flex-1 truncate font-medium">{m.companyName}</span>
+                    {m.status !== 'active' && <Badge variant="outline">{m.status}</Badge>}
+                    <Badge variant="secondary">{ROLE_LABEL[m.role]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

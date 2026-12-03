@@ -36,7 +36,8 @@ export function SignupForm() {
       String(form.get('password')),
     );
     if (result.ok) {
-      router.replace('/dashboard');
+      // New accounts set up their company next.
+      router.replace('/onboarding');
       router.refresh();
       return;
     }

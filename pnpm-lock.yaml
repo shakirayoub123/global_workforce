@@ -249,6 +249,9 @@ importers:
       '@workforce/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@workforce/validators':
+        specifier: workspace:*
+        version: link:../../packages/validators
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
