@@ -16,6 +16,9 @@ import { withTenant } from './tenant.ts';
 
 const url = process.env.DATABASE_URL;
 
+/** Drizzle wraps driver errors; the Postgres error is in `cause`. 42501 = insufficient_privilege (also used for RLS violations). */
+const insufficientPrivilege = { cause: expect.objectContaining({ code: '42501' }) };
+
 describe.skipIf(!url)('tenant isolation (Row Level Security)', () => {
   let db: Db;
   let close: () => Promise<void>;
@@ -166,7 +169,7 @@ describe.skipIf(!url)('tenant isolation (Row Level Security)', () => {
       withTenant(db, a.company, (tx) =>
         tx.insert(projects).values({ companyId: b.company, name: 'Sneaky' }),
       ),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject(insufficientPrivilege);
   });
 
   it("can't update another company's rows", async () => {
@@ -200,10 +203,10 @@ describe.skipIf(!url)('tenant isolation (Row Level Security)', () => {
           .set({ insideFence: false })
           .where(eq(attendanceEvents.id, a.event)),
       ),
-    ).rejects.toThrow(/permission denied/);
+    ).rejects.toMatchObject(insufficientPrivilege);
     await expect(
       withTenant(db, a.company, (tx) => tx.delete(projects).where(eq(projects.id, a.project))),
-    ).rejects.toThrow(/permission denied/);
+    ).rejects.toMatchObject(insufficientPrivilege);
   });
 
   it('stores geography and measures distance in metres', async () => {
