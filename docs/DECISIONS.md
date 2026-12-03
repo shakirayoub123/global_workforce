@@ -4,6 +4,27 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 3: CI (GitHub Actions)
+
+### D-023 One workflow, two jobs
+
+`.github/workflows/ci.yml` runs on every push (all branches) and pull request:
+
+- **check:** `pnpm install --frozen-lockfile` → `format:check` → `lint` → `typecheck` → `test` → `build`, then `pnpm api:generate` and fail if `packages/api-client` changed (generated client must be committed and current, see D-020).
+- **database:** starts the `db` service from the real `docker-compose.yml` (so `docker/postgres/init.sql` runs too) and runs `SELECT postgis_version();`. This is the Step 1 PostGIS check, run in CI because this development machine has no Docker. Database integration tests (Step 4 onwards) will run in this job.
+
+A newer push to the same branch cancels the running workflow.
+
+### D-024 Actions pinned to commit SHAs
+
+`actions/checkout` v7.0.1, `pnpm/action-setup` v6.1.1 and `actions/setup-node` v7.2.0 are pinned by full commit SHA (version in a comment), so a moved tag can't change what runs. Runner pinned to `ubuntu-24.04`; Node from `.nvmrc`; pnpm from `packageManager`. Workflow permissions are read-only (`contents: read`).
+
+### D-025 `pnpm format:check`
+
+New root script (`prettier --check .`) so CI fails on unformatted files without rewriting them.
+
+---
+
 ## 2026-12-03 — Phase 0, Step 2: API foundation
 
 ### D-014 New dependencies

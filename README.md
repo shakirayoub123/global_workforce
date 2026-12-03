@@ -57,6 +57,7 @@ Then open http://localhost:3000. It should show **API: ok**.
 | `pnpm typecheck`              | Type-check everything                               |
 | `pnpm lint`                   | Lint everything                                     |
 | `pnpm format`                 | Format with Prettier                                |
+| `pnpm format:check`           | Check formatting without changing files (CI)        |
 | `pnpm test`                   | Run tests (Vitest)                                  |
 | `pnpm api:generate`           | Regenerate the API client from the OpenAPI document |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local services                         |

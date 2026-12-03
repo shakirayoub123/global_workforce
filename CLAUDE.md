@@ -57,6 +57,7 @@ pnpm db:up        # start Postgres+PostGIS, Valkey, MinIO (Docker)
 pnpm db:down      # stop them
 pnpm test         # Vitest
 pnpm api:generate # export OpenAPI spec + regenerate @workforce/api-client
+pnpm format:check # what CI runs; fails on unformatted files
 ```
 
-Before finishing a task, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` must pass with zero errors.
+Before finishing a task, `pnpm format:check`, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` must pass with zero errors. CI (`.github/workflows/ci.yml`) runs the same checks plus the PostGIS check on every push.
