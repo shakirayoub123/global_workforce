@@ -4,6 +4,58 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 2: API foundation
+
+### D-014 New dependencies
+
+| Package              | Version             | Where            | Why                                                                   |
+| -------------------- | ------------------- | ---------------- | --------------------------------------------------------------------- |
+| `@hono/zod-openapi`  | 1.6.3 (MIT)         | api              | Routes defined with Zod produce the OpenAPI document (plan §4 rule 2) |
+| `zod`                | 4.6.7 (MIT)         | api              | Direct import for env validation (already used by validators)         |
+| `vitest` + `vite`    | 5.1.2 + 8.4.1 (MIT) | api (dev)        | Test runner named in the plan (§10); `vite` is its required peer      |
+| `openapi-fetch`      | 0.17.0 (MIT)        | api-client       | Tiny typed `fetch` wrapper; works in Next.js and React Native/Expo    |
+| `openapi-typescript` | 7.13.0 (MIT)        | api-client (dev) | Generates TypeScript types from the OpenAPI document                  |
+
+`openapi-typescript` declares `typescript ^5.x` as a peer; it works with 6.0.3 (pnpm shows a peer warning). Revisit if it breaks.
+
+### D-015 Shared schemas stay plain Zod; names come from `.meta({ id })`
+
+`@workforce/validators` imports `zod`, not `@hono/zod-openapi`, so the web and mobile apps don't pull in OpenAPI libraries. Schemas that should appear as named components in the spec use zod 4's `.meta({ id: 'Name' })`. Because of this, `openAPIRegistry.register()` (which needs zod-openapi's patched Zod) is not used; a schema becomes a component by being referenced from a route.
+
+### D-016 One error model
+
+- Body is always `{ code, message, details? }` (`errorResponseSchema` in validators).
+- Throw `ApiError(status, code, message, details?)` from services or routes; `middleware/error-handler.ts` formats it. Unknown errors become `500 INTERNAL_ERROR` with a generic message, logged with the request id.
+- Unknown routes: `404 NOT_FOUND`.
+- Request validation failures: `400 VALIDATION_ERROR` with Zod `issues` in `details`. Business-rule failures use `422` with a specific code (e.g. `OUTSIDE_GEOFENCE`, as in the plan).
+- Every route spreads `...errorResponses(…)` into its OpenAPI `responses`, so the spec and the client know the error shape.
+
+### D-017 Routers come from `createRouter()`
+
+`lib/create-router.ts` returns an `OpenAPIHono` with the shared validation hook and typed context (`requestId`). The app and every module router use it. Modules are mounted at their full path: `app.route('/api/v1/<module>', routes)`.
+
+### D-018 Request id and CORS
+
+Hono's built-in `requestId()` sets `X-Request-Id` on every response. CORS on `/api/v1/*` allows only `APP_URL` with credentials (ready for cookie auth on the web); mobile apps don't need CORS.
+
+### D-019 Environment validated at startup
+
+`apps/api/src/lib/env.ts` parses `process.env` with Zod and exits with a readable message if invalid. Only variables in use are listed (`NODE_ENV`, `PORT`, `APP_URL`); later steps add theirs. `dev` and `start` load the root `.env` with Node's `--env-file-if-exists` (no dotenv dependency).
+
+### D-020 Generated API client is committed
+
+`pnpm api:generate` exports the spec without starting the server (`apps/api/src/scripts/export-openapi.ts` → `packages/api-client/openapi.json`) and generates `packages/api-client/src/schema.ts`. Both files are committed so builds don't depend on running the API, and spec changes show up in code review. Run it after changing any route. A CI check that they're up to date comes with the CI step.
+
+### D-021 Web app uses only the generated client
+
+`apps/web/src/lib/api.ts` creates the client; pages call `api.GET('/api/v1/...')`. The web app no longer depends on `@workforce/validators` directly.
+
+### D-022 API build excludes tests and scripts
+
+`apps/api/tsconfig.build.json` excludes `*.test.ts` and `src/scripts/` from `dist/`; `tsconfig.json` (typecheck) still covers them. Tests live next to the code (`src/**/*.test.ts`).
+
+---
+
 ## 2026-12-03 — Phase 0, Step 1: monorepo foundation
 
 ### D-001 Stack (from the plan)

@@ -50,13 +50,15 @@ Then open http://localhost:3000. It should show **API: ok**.
 
 ## Scripts
 
-| Command                       | What it does                |
-| ----------------------------- | --------------------------- |
-| `pnpm dev`                    | Run all apps in watch mode  |
-| `pnpm build`                  | Build all apps and packages |
-| `pnpm typecheck`              | Type-check everything       |
-| `pnpm lint`                   | Lint everything             |
-| `pnpm format`                 | Format with Prettier        |
-| `pnpm db:up` / `pnpm db:down` | Start / stop local services |
+| Command                       | What it does                                        |
+| ----------------------------- | --------------------------------------------------- |
+| `pnpm dev`                    | Run all apps in watch mode                          |
+| `pnpm build`                  | Build all apps and packages                         |
+| `pnpm typecheck`              | Type-check everything                               |
+| `pnpm lint`                   | Lint everything                                     |
+| `pnpm format`                 | Format with Prettier                                |
+| `pnpm test`                   | Run tests (Vitest)                                  |
+| `pnpm api:generate`           | Regenerate the API client from the OpenAPI document |
+| `pnpm db:up` / `pnpm db:down` | Start / stop local services                         |
 
 MinIO console: http://localhost:9001 (user `minio`, password `minio12345`).

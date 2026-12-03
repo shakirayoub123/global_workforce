@@ -1,16 +1,12 @@
-import { healthResponseSchema } from '@workforce/validators';
+import { api } from '@/lib/api';
 
 // Always check the API at request time, never at build time.
 export const dynamic = 'force-dynamic';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787';
-
 async function getApiStatus(): Promise<'ok' | 'unreachable'> {
   try {
-    const res = await fetch(`${API_URL}/api/v1/health`, { cache: 'no-store' });
-    if (!res.ok) return 'unreachable';
-    const parsed = healthResponseSchema.safeParse(await res.json());
-    return parsed.success ? 'ok' : 'unreachable';
+    const { data } = await api.GET('/api/v1/health', { cache: 'no-store' });
+    return data?.status === 'ok' ? 'ok' : 'unreachable';
   } catch {
     return 'unreachable';
   }

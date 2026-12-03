@@ -4,21 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "dev": "node --env-file-if-exists=../../.env --watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run",
+    "openapi:export": "node src/scripts/export-openapi.ts ../../packages/api-client/openapi.json"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
+    "@hono/zod-openapi": "1.6.3",
     "@workforce/validators": "workspace:*",
-    "hono": "4.13.23"
+    "hono": "4.13.23",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
     "@workforce/config": "workspace:*",
     "eslint": "9.39.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   }
 }

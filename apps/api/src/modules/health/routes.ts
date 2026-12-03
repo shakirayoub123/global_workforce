@@ -1,12 +1,23 @@
+import { createRoute } from '@hono/zod-openapi';
 import { healthResponseSchema } from '@workforce/validators';
-import { Hono } from 'hono';
+import { createRouter } from '../../lib/create-router.ts';
+import { errorResponses } from '../../lib/openapi.ts';
+import { getHealth } from './service.ts';
 
-export const healthRoutes = new Hono();
-
-healthRoutes.get('/', (c) => {
-  const body = healthResponseSchema.parse({
-    status: 'ok',
-    time: new Date().toISOString(),
-  });
-  return c.json(body);
+const getHealthRoute = createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['System'],
+  summary: 'Health check',
+  responses: {
+    200: {
+      description: 'The API is up',
+      content: { 'application/json': { schema: healthResponseSchema } },
+    },
+    ...errorResponses(),
+  },
 });
+
+export const healthRoutes = createRouter().openapi(getHealthRoute, (c) =>
+  c.json(healthResponseSchema.parse(getHealth()), 200),
+);

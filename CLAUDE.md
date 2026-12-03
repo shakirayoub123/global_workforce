@@ -32,6 +32,18 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - Node code (`apps/api`, `apps/worker`, `packages/*`) runs with Node's built-in type stripping: relative imports use the `.ts` extension, and no `enum`, `namespace` or constructor parameter properties (`erasableSyntaxOnly`).
 - Next.js 16 has breaking changes from older versions. Check the bundled docs in `apps/web/node_modules/next/dist/docs/` before writing Next.js code.
 
+## API conventions (`apps/api`)
+
+- Create routers with `createRouter()` from `src/lib/create-router.ts` and define routes with `createRoute()` so they appear in the OpenAPI document.
+- Mount each module at its full path in `src/app.ts`: `app.route('/api/v1/<module>', routes)`.
+- Put request and response schemas in `@workforce/validators` (plain Zod). Name them with `.meta({ id: 'Name' })`.
+- Add `...errorResponses(...)` from `src/lib/openapi.ts` to every route's `responses`.
+- For expected failures, throw `ApiError(status, code, message, details?)` from `src/lib/errors.ts`. Never return a different error shape.
+- Read environment variables only through `env` from `src/lib/env.ts`; add new ones to its schema and to `.env.example`.
+- After changing any route or schema, run `pnpm api:generate` and commit `packages/api-client/openapi.json` and `src/schema.ts`.
+- Web and mobile apps call the API only through `@workforce/api-client`.
+- Tests sit next to the code as `*.test.ts` (Vitest) and call `app.request()`.
+
 ## Commands
 
 ```bash
@@ -43,6 +55,8 @@ pnpm lint         # ESLint in every package
 pnpm format       # Prettier
 pnpm db:up        # start Postgres+PostGIS, Valkey, MinIO (Docker)
 pnpm db:down      # stop them
+pnpm test         # Vitest
+pnpm api:generate # export OpenAPI spec + regenerate @workforce/api-client
 ```
 
-Before finishing a task, `pnpm typecheck`, `pnpm lint` and `pnpm build` must pass with zero errors.
+Before finishing a task, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` must pass with zero errors.

@@ -17,12 +17,17 @@
     "build": "tsc",
     "dev": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "generate": "openapi-typescript openapi.json -o src/schema.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
     "@workforce/config": "workspace:*",
     "eslint": "9.39.5",
+    "openapi-typescript": "7.13.0",
     "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
   }
 }
