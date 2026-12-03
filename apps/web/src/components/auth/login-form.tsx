@@ -44,7 +44,7 @@ export function LoginForm({ inviteToken }: { inviteToken?: string }) {
     <Card>
       <CardHeader>
         <CardTitle>Sign in</CardTitle>
-        <CardDescription>For company admins and managers.</CardDescription>
+        <CardDescription>Admins and managers sign in with email.</CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="flex flex-col gap-4">

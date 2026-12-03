@@ -23,6 +23,9 @@ export type NavItem = {
 
 export type NavGroup = { label: string; items: NavItem[] };
 
+/** Company staff; workers see only their own things (dashboard, attendance, leave). */
+const STAFF: MembershipRole[] = ['admin', 'manager'];
+
 /** Sidebar menu (plan §8), grouped like OrbynAdmin's navigation. */
 export const navGroups: NavGroup[] = [
   {
@@ -32,8 +35,8 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Workforce',
     items: [
-      { title: 'Projects', icon: FolderKanban },
-      { title: 'Workers', icon: Users },
+      { title: 'Projects', icon: FolderKanban, roles: STAFF },
+      { title: 'Workers', icon: Users, roles: STAFF },
       { title: 'Attendance', icon: CalendarCheck },
       { title: 'Leave', icon: CalendarDays },
     ],
@@ -41,15 +44,15 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Operations',
     items: [
-      { title: 'Inventory', icon: Package },
-      { title: 'Payroll', icon: Wallet },
+      { title: 'Inventory', icon: Package, roles: STAFF },
+      { title: 'Payroll', icon: Wallet, roles: STAFF },
     ],
   },
   {
     label: 'Company',
     items: [
-      { title: 'Team', icon: UsersRound, url: '/team', roles: ['admin', 'manager'] },
-      { title: 'Settings', icon: Settings },
+      { title: 'Team', icon: UsersRound, url: '/team', roles: STAFF },
+      { title: 'Settings', icon: Settings, roles: STAFF },
     ],
   },
 ];

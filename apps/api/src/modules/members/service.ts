@@ -1,7 +1,24 @@
-import { and, asc, eq, isNull, memberships, users, withTenant, type Tx } from '@workforce/db';
-import type { Member, UpdateMemberRequest } from '@workforce/validators';
+import { randomBytes } from 'node:crypto';
+import {
+  and,
+  asc,
+  eq,
+  isNull,
+  memberships,
+  newId,
+  users,
+  withTenant,
+  type Tx,
+} from '@workforce/db';
+import {
+  WORKER_EMAIL_DOMAIN,
+  type CreateWorkerRequest,
+  type Member,
+  type UpdateMemberRequest,
+} from '@workforce/validators';
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
+import { hashPin } from '../../lib/pin.ts';
 import type { Tenant } from '../../lib/tenant.ts';
 
 const memberColumns = {
@@ -12,13 +29,17 @@ const memberColumns = {
   role: memberships.role,
   status: memberships.status,
   employeeCode: memberships.employeeCode,
+  pinLockedAt: memberships.pinLockedAt,
   createdAt: memberships.createdAt,
 };
 
-type MemberRow = Omit<Member, 'joinedAt'> & { createdAt: Date };
+type MemberRow = Omit<Member, 'joinedAt' | 'pinLocked'> & {
+  createdAt: Date;
+  pinLockedAt: Date | null;
+};
 
-function toMember({ createdAt, ...row }: MemberRow): Member {
-  return { ...row, joinedAt: createdAt.toISOString() };
+function toMember({ createdAt, pinLockedAt, ...row }: MemberRow): Member {
+  return { ...row, pinLocked: pinLockedAt !== null, joinedAt: createdAt.toISOString() };
 }
 
 // RLS limits every query below to the tenant's company (memberships by company_id,
@@ -71,6 +92,17 @@ export async function updateMember(
   }
   return withTenant(db, tenant.companyId, async (tx) => {
     const current = await findMember(tx, id);
+    // Workers sign in with a PIN, everyone else with email: switching between them would
+    // leave the person unable to sign in. Add them again with the other kind of login.
+    if (change.role && (change.role === 'worker') !== (current.role === 'worker')) {
+      throw new ApiError(
+        422,
+        'ROLE_CHANGE_NOT_ALLOWED',
+        current.role === 'worker'
+          ? 'Workers sign in with a PIN and can’t become admins or managers. Invite them by email instead.'
+          : 'Admins and managers can’t become workers. Add them as a worker with an employee code instead.',
+      );
+    }
     if (current.status === 'invited' && change.status) {
       throw new ApiError(
         422,
@@ -84,6 +116,68 @@ export async function updateMember(
         ...(change.role ? { role: change.role } : {}),
         ...(change.status ? { status: change.status } : {}),
       })
+      .where(eq(memberships.id, id));
+    return toMember(await findMember(tx, id));
+  });
+}
+
+const isUniqueViolation = (error: unknown) =>
+  (error as { cause?: { code?: string } } | null)?.cause?.code === '23505';
+
+/**
+ * Admin adds a worker, who signs in with the company code, employee code and PIN.
+ * Workers have no email: their user row gets an unusable placeholder address. Creating
+ * a user is system work (users aren't company rows), so this runs on `db` for the
+ * company the tenant middleware already checked.
+ */
+export async function createWorker(tenant: Tenant, input: CreateWorkerRequest): Promise<Member> {
+  const pinHash = await hashPin(input.pin);
+  try {
+    const id = await db.transaction(async (tx) => {
+      const [user] = await tx
+        .insert(users)
+        .values({
+          id: newId(),
+          name: input.name,
+          email: `worker-${randomBytes(12).toString('hex')}@${WORKER_EMAIL_DOMAIN}`,
+        })
+        .returning({ id: users.id });
+      const [membership] = await tx
+        .insert(memberships)
+        .values({
+          companyId: tenant.companyId,
+          userId: user!.id,
+          role: 'worker',
+          employeeCode: input.employeeCode,
+          pinHash,
+        })
+        .returning({ id: memberships.id });
+      return membership!.id;
+    });
+    return getMember(tenant, id);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ApiError(
+        409,
+        'EMPLOYEE_CODE_TAKEN',
+        `Employee code ${input.employeeCode} is already used in this company.`,
+      );
+    }
+    throw error;
+  }
+}
+
+/** Admin sets a new PIN for a worker; this also unlocks a locked PIN. */
+export async function resetWorkerPin(tenant: Tenant, id: string, pin: string): Promise<Member> {
+  const pinHash = await hashPin(pin);
+  return withTenant(db, tenant.companyId, async (tx) => {
+    const current = await findMember(tx, id);
+    if (current.role !== 'worker') {
+      throw new ApiError(422, 'NOT_A_WORKER', 'Only workers sign in with a PIN.');
+    }
+    await tx
+      .update(memberships)
+      .set({ pinHash, pinFailedAttempts: 0, pinLockedAt: null })
       .where(eq(memberships.id, id));
     return toMember(await findMember(tx, id));
   });

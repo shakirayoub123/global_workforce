@@ -1,8 +1,10 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  createWorkerRequestSchema,
   memberIdParamsSchema,
   memberListResponseSchema,
   memberSchema,
+  resetPinRequestSchema,
   tenantHeadersSchema,
   updateMemberRequestSchema,
 } from '@workforce/validators';
@@ -11,7 +13,51 @@ import { errorResponses } from '../../lib/openapi.ts';
 import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
-import { getMember, listMembers, updateMember } from './service.ts';
+import { createWorker, getMember, listMembers, resetWorkerPin, updateMember } from './service.ts';
+
+const createWorkerRoute = createRoute({
+  method: 'post',
+  path: '/workers',
+  tags: ['Members'],
+  summary: 'Add a worker',
+  description:
+    'Admins only. The worker signs in with the company code, this employee code and the PIN.',
+  security: authSecurity,
+  middleware: [requireRole('admin')] as const,
+  request: {
+    headers: tenantHeadersSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: createWorkerRequestSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: 'The new worker',
+      content: { 'application/json': { schema: memberSchema } },
+    },
+    ...errorResponses(400, 401, 403, 409),
+  },
+});
+
+const resetPinRoute = createRoute({
+  method: 'put',
+  path: '/{id}/pin',
+  tags: ['Members'],
+  summary: 'Set a new PIN for a worker',
+  description: 'Admins only. Also unlocks a PIN locked after too many wrong attempts.',
+  security: authSecurity,
+  middleware: [requireRole('admin')] as const,
+  request: {
+    headers: tenantHeadersSchema,
+    params: memberIdParamsSchema,
+    body: { required: true, content: { 'application/json': { schema: resetPinRequestSchema } } },
+  },
+  responses: {
+    200: { description: 'The worker', content: { 'application/json': { schema: memberSchema } } },
+    ...errorResponses(400, 401, 403, 404, 422),
+  },
+});
 
 const listMembersRoute = createRoute({
   method: 'get',
@@ -81,4 +127,10 @@ membersRoutes.openapi(getMemberRoute, async (c) =>
 );
 membersRoutes.openapi(updateMemberRoute, async (c) =>
   c.json(await updateMember(c.var.tenant, c.req.valid('param').id, c.req.valid('json')), 200),
+);
+membersRoutes.openapi(createWorkerRoute, async (c) =>
+  c.json(await createWorker(c.var.tenant, c.req.valid('json')), 201),
+);
+membersRoutes.openapi(resetPinRoute, async (c) =>
+  c.json(await resetWorkerPin(c.var.tenant, c.req.valid('param').id, c.req.valid('json').pin), 200),
 );

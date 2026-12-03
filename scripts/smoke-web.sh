@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end smoke test through the web app (as a browser would use it):
 # sign up -> company setup -> dashboard -> team page -> switch company -> invite a manager
-# who signs up and joins -> sign out -> old session refused.
+# who signs up and joins -> add a worker who signs in with a PIN -> sign out -> old session refused.
 # Needs the API, the web app and a migrated database running. Used by CI's database job.
 set -euo pipefail
 
@@ -36,6 +36,7 @@ code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" \
   -d "{\"name\":\"$COMPANY\",\"timezone\":\"Asia/Kolkata\"}" "$WEB/api/v1/companies")
 [ "$code" = 201 ] || { cat "$BODY"; fail "create company returned $code"; }
 FIRST_ID=$(grep -o '"company":{"id":"[^"]*"' "$BODY" | cut -d'"' -f6)
+FIRST_COMPANY_JSON=$(cat "$BODY")
 
 echo "4. The dashboard renders for the signed-in admin"
 code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" "$WEB/dashboard")
@@ -91,7 +92,33 @@ code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$INVITEE_JAR" \
 curl -s -o "$BODY" -b "$INVITEE_JAR" "$WEB/team"
 grep -q "$EMAIL" "$BODY" && grep -q "$INVITEE" "$BODY" || fail "the new manager's team page is missing people"
 
-echo "8. Sign out; the old session cookie no longer opens the dashboard"
+echo "8. The admin adds a worker, who signs in with company code + employee code + PIN"
+WORKER_JAR="$(mktemp)"
+trap 'rm -f "$JAR" "$OLD_JAR" "$BODY" "$INVITEE_JAR" "$WORKER_JAR"' EXIT
+SLUG=$(grep -o '"slug":"[^"]*"' <<<"$FIRST_COMPANY_JSON" | cut -d'"' -f4)
+WCODE="W-$RANDOM"
+code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" \
+  -H 'Content-Type: application/json' -H "Origin: $WEB" -H "X-Company-Id: $FIRST_ID" \
+  -d "{\"name\":\"Smoke Worker\",\"employeeCode\":\"$WCODE\",\"pin\":\"4821\"}" \
+  "$WEB/api/v1/members/workers")
+[ "$code" = 201 ] || { cat "$BODY"; fail "add worker returned $code"; }
+pin_login() {
+  curl -s -o "$BODY" -w '%{http_code}' -c "$WORKER_JAR" \
+    -H 'Content-Type: application/json' -H "Origin: $WEB" \
+    -d "{\"companyCode\":\"$SLUG\",\"employeeCode\":\"$WCODE\",\"pin\":\"$1\"}" \
+    "$WEB/api/v1/auth/pin-login"
+}
+code=$(pin_login 9999)
+[ "$code" = 401 ] || fail "a wrong PIN returned $code"
+code=$(pin_login 4821)
+[ "$code" = 200 ] || { cat "$BODY"; fail "PIN login returned $code"; }
+curl -s -o "$BODY" -b "$WORKER_JAR" "$WEB/dashboard"
+grep -Eq "Welcome, (<!-- -->)?Smoke" "$BODY" || fail "the worker's dashboard didn't load"
+grep -q "Check in and out" "$BODY" || fail "the worker sees the admin dashboard"
+curl -s -o "$BODY" -b "$WORKER_JAR" "$WEB/team"
+grep -q "No access" "$BODY" || fail "a worker can open the Team page"
+
+echo "9. Sign out; the old session cookie no longer opens the dashboard"
 cp "$JAR" "$OLD_JAR"
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
   -H 'Content-Type: application/json' -H "Origin: $WEB" -d '{}' "$WEB/api/v1/auth/sign-out")
@@ -99,4 +126,4 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
 location=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$OLD_JAR" "$WEB/dashboard")
 [[ "$location" == */login ]] || fail "old session still opens the dashboard (redirect: '$location')"
 
-echo "OK: sign up -> company setup -> dashboard -> team -> switch company -> invite -> sign out"
+echo "OK: sign up -> company setup -> dashboard -> team -> switch company -> invite -> worker PIN login -> sign out"

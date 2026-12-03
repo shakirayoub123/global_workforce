@@ -1,7 +1,7 @@
 'use client';
 
 import type { Member, MembershipRole, UpdateMemberRequest } from '@workforce/validators';
-import { MoreHorizontal, Search, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, MoreHorizontal, Search, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { useState } from 'react';
 import { initials } from '@/components/app/nav-user';
 import { FormError } from '@/components/auth/form-error';
@@ -30,12 +30,15 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { api } from '@/lib/api';
+import { AddWorkerDialog, SetPinDialog } from './worker-dialogs';
 
 const ROLES: { value: MembershipRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
   { value: 'manager', label: 'Manager' },
   { value: 'worker', label: 'Worker' },
 ];
+// Workers sign in with a PIN, others with email, so the menu never switches between them.
+const EMAIL_ROLES = ROLES.filter((r) => r.value !== 'worker');
 const ROLE_LABEL = Object.fromEntries(ROLES.map((r) => [r.value, r.label])) as Record<
   MembershipRole,
   string
@@ -61,11 +64,14 @@ const joined = new Intl.DateTimeFormat('en-IN', {
 export function MembersTable({
   initialMembers,
   companyId,
+  companyCode,
   currentUserId,
   canManage,
 }: {
   initialMembers: Member[];
   companyId: string;
+  /** The company's slug, which workers type at sign-in. */
+  companyCode: string;
   currentUserId: string;
   canManage: boolean;
 }) {
@@ -73,11 +79,15 @@ export function MembersTable({
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [pinFor, setPinFor] = useState<Member | null>(null);
+  const replace = (member: Member) =>
+    setMembers((all) => all.map((m) => (m.id === member.id ? member : m)));
 
   const q = query.trim().toLowerCase();
   const shown = q
     ? members.filter((m) =>
-        [m.name, m.email, m.employeeCode ?? ''].some((v) => v.toLowerCase().includes(q)),
+        [m.name, subtitle(m), m.employeeCode ?? ''].some((v) => v.toLowerCase().includes(q)),
       )
     : members;
 
@@ -89,7 +99,7 @@ export function MembersTable({
         params: { path: { id: member.id }, header: { 'x-company-id': companyId } },
         body: change,
       });
-      if (data) setMembers((all) => all.map((m) => (m.id === data.id ? data : m)));
+      if (data) replace(data);
       else setError(error?.message ?? 'Something went wrong. Please try again.');
     } catch {
       setError('Could not reach the server. Please try again.');
@@ -113,11 +123,18 @@ export function MembersTable({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <p className="text-sm text-muted-foreground">
-            {shown.length === members.length
-              ? `${members.length} ${members.length === 1 ? 'member' : 'members'}`
-              : `${shown.length} of ${members.length}`}
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              {shown.length === members.length
+                ? `${members.length} ${members.length === 1 ? 'member' : 'members'}`
+                : `${shown.length} of ${members.length}`}
+            </p>
+            {canManage && (
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <UserPlus /> Add worker
+              </Button>
+            )}
+          </div>
         </div>
 
         {error && <FormError message={error} />}
@@ -164,7 +181,7 @@ export function MembersTable({
                               </span>
                             )}
                           </span>
-                          <span className="text-xs text-muted-foreground">{m.email}</span>
+                          <span className="text-xs text-muted-foreground">{subtitle(m)}</span>
                         </div>
                       </div>
                     </TableCell>
@@ -174,7 +191,12 @@ export function MembersTable({
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge className={status.className}>{status.label}</Badge>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge className={status.className}>{status.label}</Badge>
+                        {m.pinLocked && (
+                          <Badge className="bg-destructive/10 text-destructive">PIN locked</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="hidden font-mono text-xs md:table-cell">
                       {m.employeeCode ?? <span className="text-muted-foreground">—</span>}
@@ -189,6 +211,7 @@ export function MembersTable({
                             member={m}
                             busy={busyId === m.id}
                             onChange={(change) => update(m, change)}
+                            onSetPin={() => setPinFor(m)}
                           />
                         )}
                       </TableCell>
@@ -200,19 +223,45 @@ export function MembersTable({
           </Table>
         </div>
       </CardContent>
+      {canManage && (
+        <>
+          <AddWorkerDialog
+            open={adding}
+            onOpenChange={setAdding}
+            companyId={companyId}
+            companyCode={companyCode}
+            onAdded={(member) => setMembers((all) => [...all, member])}
+          />
+          <SetPinDialog
+            member={pinFor}
+            onClose={() => setPinFor(null)}
+            companyId={companyId}
+            companyCode={companyCode}
+            onUpdated={replace}
+          />
+        </>
+      )}
     </Card>
   );
+}
+
+/** Workers have no email; show how they sign in instead. */
+function subtitle(m: Member): string {
+  return m.role === 'worker' ? 'Signs in with a PIN' : m.email;
 }
 
 function MemberActions({
   member,
   busy,
   onChange,
+  onSetPin,
 }: {
   member: Member;
   busy: boolean;
   onChange: (change: UpdateMemberRequest) => void;
+  onSetPin: () => void;
 }) {
+  const isWorker = member.role === 'worker';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -228,21 +277,27 @@ function MemberActions({
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Role</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={member.role}
-            onValueChange={(role: MembershipRole) => {
-              if (role !== member.role) onChange({ role });
-            }}
-          >
-            {ROLES.map((r) => (
-              <DropdownMenuRadioItem key={r.value} value={r.value}>
-                {r.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
+        {isWorker ? (
+          <DropdownMenuItem onClick={onSetPin}>
+            <KeyRound /> {member.pinLocked ? 'Unlock with a new PIN' : 'Set new PIN'}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Role</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={member.role}
+              onValueChange={(role: MembershipRole) => {
+                if (role !== member.role) onChange({ role });
+              }}
+            >
+              {EMAIL_ROLES.map((r) => (
+                <DropdownMenuRadioItem key={r.value} value={r.value}>
+                  {r.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        )}
         {member.status !== 'invited' && (
           <>
             <DropdownMenuSeparator />

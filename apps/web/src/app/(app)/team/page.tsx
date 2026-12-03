@@ -63,6 +63,7 @@ export default async function TeamPage() {
       <MembersTable
         initialMembers={members.data.items}
         companyId={current.companyId}
+        companyCode={current.companySlug}
         currentUserId={me.user.id}
         canManage={isAdmin}
       />

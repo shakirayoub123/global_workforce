@@ -155,10 +155,16 @@ describe.skipIf(!process.env.DATABASE_URL)('members', () => {
   });
 
   it('changes a role, and a disabled member loses access', async () => {
-    const promoted = await patch(people.admin, membershipOf.worker!, { role: 'manager' });
+    const promoted = await patch(people.admin, membershipOf.manager!, { role: 'admin' });
     expect(promoted.status).toBe(200);
-    expect(memberSchema.parse(await promoted.json()).role).toBe('manager');
-    expect((await call(people.worker, '')).status).toBe(200);
+    expect(memberSchema.parse(await promoted.json()).role).toBe('admin');
+    // The new admin can now change other members.
+    const viaNewAdmin = await patch(people.manager, membershipOf.admin!, { role: 'manager' });
+    expect(viaNewAdmin.status).toBe(200);
+    expect((await patch(people.manager, membershipOf.admin!, { role: 'admin' })).status).toBe(200);
+    expect((await patch(people.admin, membershipOf.manager!, { role: 'manager' })).status).toBe(
+      200,
+    );
 
     const disabled = await patch(people.admin, membershipOf.manager!, { status: 'disabled' });
     expect(disabled.status).toBe(200);
@@ -168,6 +174,17 @@ describe.skipIf(!process.env.DATABASE_URL)('members', () => {
     const enabled = await patch(people.admin, membershipOf.manager!, { status: 'active' });
     expect(enabled.status).toBe(200);
     expect((await call(people.manager, '')).status).toBe(200);
+  });
+
+  it('won’t switch people between PIN login (workers) and email login', async () => {
+    for (const [id, role] of [
+      [membershipOf.worker!, 'manager'],
+      [membershipOf.manager!, 'worker'],
+    ] as const) {
+      const res = await patch(people.admin, id, { role });
+      expect(res.status).toBe(422);
+      expect(await errorCode(res)).toBe('ROLE_CHANGE_NOT_ALLOWED');
+    }
   });
 
   it('keeps the outsider’s company separate', async () => {

@@ -1,4 +1,13 @@
-import { index, pgEnum, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { id, tenantPolicy, timestamps } from './_shared.ts';
 import { companies } from './companies.ts';
 import { users } from './users.ts';
@@ -23,6 +32,10 @@ export const memberships = pgTable(
     employeeCode: text(),
     /** argon2 hash of the worker PIN (never the PIN itself). */
     pinHash: text(),
+    /** Wrong PINs in a row; reset by a correct PIN or a PIN reset. */
+    pinFailedAttempts: integer().notNull().default(0),
+    /** Set after 5 wrong PINs in a row; only an admin's PIN reset clears it. */
+    pinLockedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (t) => [

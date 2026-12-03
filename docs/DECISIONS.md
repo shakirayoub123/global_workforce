@@ -4,6 +4,34 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Sprint S1, Step 4: Workers and PIN login
+
+### D-070 Argon2id from Node itself, not a library
+
+The plan asks for argon2-hashed PINs. Node ≥ 24.7 has `crypto.argon2` built in (the repo requires Node 24; CI uses 24.x via `.nvmrc`), so no dependency was added. That avoids native packages like `argon2` / `@node-rs/argon2`. `src/lib/pin.ts` uses Argon2id with OWASP's minimum parameters (19 MiB, 2 passes, 1 lane, 16-byte salt, 32-byte tag), stores the standard PHC string, and compares in constant time. An unknown employee code still runs one dummy verification, so it takes as long as a wrong PIN.
+
+### D-071 PIN login is a Better Auth plugin at `/api/v1/auth/pin-login`
+
+This is the plan's `POST /auth/pin-login`. As a plugin endpoint it creates exactly the session email sign-in creates (`internalAdapter.createSession` + `setSessionCookie`): a cookie for the web, `set-auth-token` for mobile, and the same sign-out and `requireAuth`. The PIN rules live in `modules/pin-login/service.ts` (system queries on `db`, since nobody is signed in yet); the plugin only turns the result into a session. The body is `{ companyCode, employeeCode, pin }`, where the company code is the company's slug; both codes are case-insensitive. Like Better Auth's own routes, it isn't in the OpenAPI document; the web calls it with `pinSignIn()` in `lib/auth-client.ts`.
+
+### D-072 Lockout and rate limit (plan §11)
+
+`memberships` gains `pin_failed_attempts` and `pin_locked_at` (migration `0006`). Five wrong PINs in a row lock the PIN (403 `PIN_LOCKED`), and even the right PIN is refused until an admin sets a new one, which also unlocks it. A correct PIN resets the count. The counter is saved in the same transaction that reads the row (`FOR UPDATE`); the error is thrown after commit, so the count isn't rolled back. Unknown company, unknown code and wrong PIN all return the same 401 `INVALID_CREDENTIALS`. `MEMBER_DISABLED` and `COMPANY_INACTIVE` are reported only after a correct PIN. The plugin also sets a Better Auth rate limit of 10 PIN logins per minute per IP. Better Auth enables rate limits only in production and keeps them in memory per process; moving them to Valkey and checking the client IP behind the web proxy are follow-ups for staging.
+
+### D-073 Workers are users without an email
+
+`memberships.user_id` and Better Auth both need a user row, but workers have no email. `POST /api/v1/members/workers` (admins) creates the user with a placeholder `worker-<random>@workers.invalid`. `.invalid` is reserved (RFC 2606), so the address can't receive mail, and there's no password account, so it can't be used to sign in. It creates the user and the worker membership (employee code + PIN hash) in one transaction on `db` (user creation is system work), for the company `requireTenant` already checked. A duplicate employee code is 409 `EMPLOYEE_CODE_TAKEN`. New PINs must be 4–6 digits and not trivially guessable (`0000`, `1234`, `9876`…). The web shows "Worker account" / "Signs in with a PIN" instead of the placeholder.
+
+### D-074 Workers never change into email roles (or back)
+
+`PATCH /members/{id}` refuses role changes between `worker` and `admin`/`manager` (422 `ROLE_CHANGE_NOT_ALLOWED`): a promoted worker would have no way to sign in, and a demoted manager would have no PIN. Invite them by email, or add them as a worker, instead. `PUT /api/v1/members/{id}/pin` (admins) sets a new PIN for workers only (422 `NOT_A_WORKER`). `Member` now includes `pinLocked`.
+
+### D-075 Web: Worker tab, worker home, sign-in details
+
+The login page has "Admin / Manager" and "Worker" tabs (shadcn `tabs`, Base UI, no new npm dependency). `/login?company=<code>` opens the Worker tab with the company code filled in; invitation logins show only the email form. On the Team page, admins get "Add worker" and, on worker rows, "Set new PIN" (or "Unlock with a new PIN" plus a "PIN locked" badge). Both show the sign-in details once (company code, employee code, PIN and the login link) with a copy button; there is no SMS or WhatsApp yet. Workers get a simple home page and a sidebar without staff-only items (nav items take `roles`); the full worker screen comes with GPS attendance (S3). The CI smoke test now adds a worker, checks that a wrong PIN fails, signs in with the PIN and checks the worker's view.
+
+---
+
 ## 2026-12-03 — Sprint S1, Step 3: Invite managers
 
 ### D-065 `invitations` table (plan §5)

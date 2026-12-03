@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import type { Me } from '@/lib/api-server';
+import { shownEmail } from '@/lib/display';
 import { signOut } from '@/lib/auth-client';
 import { initials } from './nav-user';
 
@@ -153,7 +154,7 @@ function UserMenu({ user }: { user: Me['user'] }) {
         <DropdownMenuGroup>
           <DropdownMenuLabel className="font-normal text-foreground">
             <div className="truncate text-sm font-medium">{user.name}</div>
-            <div className="truncate text-xs text-muted-foreground">{user.email}</div>
+            <div className="truncate text-xs text-muted-foreground">{shownEmail(user.email)}</div>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

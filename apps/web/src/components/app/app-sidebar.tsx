@@ -32,18 +32,22 @@ export function AppSidebar({ me, current }: { me: Me; current: CurrentMembership
       </SidebarHeader>
 
       <SidebarContent className="overscroll-contain">
-        {navGroups.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-            <SidebarMenu>
-              {group.items
-                .filter((item) => !item.roles || item.roles.includes(current.role))
-                .map((item) => (
+        {navGroups.map((group) => {
+          const items = group.items.filter(
+            (item) => !item.roles || item.roles.includes(current.role),
+          );
+          if (items.length === 0) return null;
+          return (
+            <SidebarGroup key={group.label}>
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarMenu>
+                {items.map((item) => (
                   <NavEntry key={item.title} item={item} pathname={pathname} />
                 ))}
-            </SidebarMenu>
-          </SidebarGroup>
-        ))}
+              </SidebarMenu>
+            </SidebarGroup>
+          );
+        })}
       </SidebarContent>
 
       <SidebarFooter>

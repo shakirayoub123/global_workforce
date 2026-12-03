@@ -43,6 +43,13 @@
       "when": 1796294799992,
       "tag": "0005_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796295673673,
+      "tag": "0006_worker_pin_lockout",
+      "breakpoints": true
     }
   ]
 }

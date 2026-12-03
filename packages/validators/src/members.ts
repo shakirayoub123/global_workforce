@@ -11,6 +11,8 @@ export const memberSchema = z
     role: membershipRoleSchema,
     status: membershipStatusSchema,
     employeeCode: z.string().nullable(),
+    /** Workers only: locked after too many wrong PINs, until an admin sets a new one. */
+    pinLocked: z.boolean(),
     joinedAt: z.iso.datetime(),
   })
   .meta({ id: 'Member' });

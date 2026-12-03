@@ -37,3 +37,7 @@ export const signUp = (name: string, email: string, password: string) =>
   post('sign-up/email', { name, email, password });
 
 export const signOut = () => post('sign-out', {});
+
+/** Worker sign-in: company code + employee code + PIN (POST /api/v1/auth/pin-login). */
+export const pinSignIn = (companyCode: string, employeeCode: string, pin: string) =>
+  post('pin-login', { companyCode, employeeCode, pin });

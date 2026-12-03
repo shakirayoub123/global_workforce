@@ -19,6 +19,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import type { Me } from '@/lib/api-server';
+import { shownEmail } from '@/lib/display';
 import { signOut } from '@/lib/auth-client';
 
 export function initials(name: string): string {
@@ -38,7 +39,7 @@ function UserBlock({ user }: { user: Me['user'] }) {
       </Avatar>
       <div className="grid flex-1 text-left leading-tight">
         <span className="truncate text-sm font-medium">{user.name}</span>
-        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+        <span className="truncate text-xs text-muted-foreground">{shownEmail(user.email)}</span>
       </div>
     </>
   );
