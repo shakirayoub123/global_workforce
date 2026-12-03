@@ -71,8 +71,10 @@ pnpm lint         # ESLint in every package
 pnpm format       # Prettier
 pnpm db:up        # start Postgres+PostGIS, Valkey, MinIO (Docker)
 pnpm db:down      # stop them
+pnpm db:local setup|start|stop|status  # Windows without Docker: portable Postgres + PostGIS
 pnpm db:generate  # create a migration from schema changes (packages/db/drizzle)
 pnpm db:migrate   # apply migrations to DATABASE_URL
+pnpm db:seed      # dev only: demo company + admin (prints a generated password)
 pnpm test         # Vitest
 pnpm api:generate # export OpenAPI spec + regenerate @workforce/api-client
 pnpm format:check # what CI runs; fails on unformatted files

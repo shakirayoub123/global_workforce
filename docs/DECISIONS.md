@@ -4,6 +4,18 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Local database without Docker; dev seed
+
+### D-055 Portable Postgres + PostGIS for Windows (`pnpm db:local`)
+
+The product owner's laptop has no Docker and no admin rights. `scripts/local-postgres.ps1` uses the official zip builds, with no installer, service or admin rights: PostgreSQL 17.12 from EnterpriseDB and PostGIS 3.7.0 from OSGeo. It installs them in `%USERPROFILE%workforce-pg`, outside the repo and OneDrive. The server listens on localhost only, with the same user/password/database as `docker-compose.yml`. Docker (`pnpm db:up`) remains the standard; CI still uses `postgis/postgis:17-3.5`. The local PostGIS is 3.7 (newest bundle offered for Windows); nothing in the schema depends on the difference. Windows gotchas handled in the script: it calls Windows' own `tar.exe`/`curl.exe` (Git Bash's `tar` misreads `C:` paths), and starts `pg_ctl` through the shell and waits for `pg_ctl` only, so the server doesn't hold the caller's terminal open. With a local database, the database tests (tenant isolation, auth, tenant middleware) also run on the laptop: `DATABASE_URL=… pnpm test`.
+
+### D-056 `pnpm db:seed`: demo company + admin, no hard-coded password
+
+`apps/api/src/scripts/seed.ts` creates a trial company and an admin membership. The admin is signed up **through Better Auth**, so the password is hashed like a real sign-up. Email, name, company and password can be set in `.env` (`SEED_*`, documented in `.env.example`); without `SEED_ADMIN_PASSWORD` a random password is generated and printed once. It is idempotent (an existing user's password is never changed) and refuses to run with `NODE_ENV=production`.
+
+---
+
 ## 2026-12-03 — Enterprise theme: brand colour and shell
 
 ### D-054 Stay on Tailwind + shadcn (not Material UI); blue brand on slate

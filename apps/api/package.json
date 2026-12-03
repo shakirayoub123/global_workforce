@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "openapi:export": "node src/scripts/export-openapi.ts ../../packages/api-client/openapi.json"
+    "openapi:export": "node src/scripts/export-openapi.ts ../../packages/api-client/openapi.json",
+    "seed": "node --env-file-if-exists=../../.env src/scripts/seed.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",

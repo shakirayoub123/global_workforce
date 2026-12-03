@@ -16,8 +16,10 @@
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
+    "db:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local-postgres.ps1",
     "db:generate": "pnpm --filter @workforce/db db:generate",
     "db:migrate": "pnpm --filter @workforce/db db:migrate",
+    "db:seed": "pnpm --filter @workforce/api seed",
     "api:generate": "pnpm --filter @workforce/api openapi:export && pnpm --filter @workforce/api-client generate"
   },
   "devDependencies": {
