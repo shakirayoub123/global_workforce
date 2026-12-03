@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end smoke test through the web app (as a browser would use it):
-# sign up -> company setup -> dashboard -> team page -> switch company -> sign out -> old session refused.
+# sign up -> company setup -> dashboard -> team page -> switch company -> invite a manager
+# who signs up and joins -> sign out -> old session refused.
 # Needs the API, the web app and a migrated database running. Used by CI's database job.
 set -euo pipefail
 
@@ -63,7 +64,34 @@ for pick in "$FIRST_ID:$COMPANY" "$SECOND_ID:$SECOND"; do
   grep -Eq "Everyone in (<!-- -->)?${pick#*:}" "$BODY" || fail "team page isn't showing ${pick#*:}"
 done
 
-echo "7. Sign out; the old session cookie no longer opens the dashboard"
+echo "7. The admin invites a manager, who signs up from the link and joins"
+INVITEE="invitee-$(date +%s)-$RANDOM@example.test"
+INVITEE_JAR="$(mktemp)"
+trap 'rm -f "$JAR" "$OLD_JAR" "$BODY" "$INVITEE_JAR"' EXIT
+code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$JAR" \
+  -H 'Content-Type: application/json' -H "Origin: $WEB" -H "X-Company-Id: $FIRST_ID" \
+  -d "{\"email\":\"$INVITEE\",\"role\":\"manager\"}" "$WEB/api/v1/invitations")
+[ "$code" = 201 ] || { cat "$BODY"; fail "create invitation returned $code"; }
+TOKEN=$(grep -o '"token":"[^"]*"' "$BODY" | cut -d'"' -f4)
+[ -n "$TOKEN" ] || fail "no invitation token in the response"
+code=$(curl -s -o "$BODY" -w '%{http_code}' "$WEB/invite/$TOKEN")
+[ "$code" = 200 ] || fail "invite page returned $code when signed out"
+grep -Eq "Join (<!-- -->)?$COMPANY" "$BODY" || fail "invite page doesn't name the company"
+code=$(curl -s -o "$BODY" -w '%{http_code}' -c "$INVITEE_JAR" \
+  -H 'Content-Type: application/json' -H "Origin: $WEB" \
+  -d "{\"name\":\"Invited Manager\",\"email\":\"$INVITEE\",\"password\":\"smoke-test-password\"}" \
+  "$WEB/api/v1/auth/sign-up/email")
+[ "$code" = 200 ] || { cat "$BODY"; fail "invitee sign-up returned $code"; }
+curl -s -o "$BODY" -b "$INVITEE_JAR" "$WEB/invite/$TOKEN"
+grep -q 'Accept invitation' "$BODY" || fail "invite page doesn't offer to accept"
+code=$(curl -s -o "$BODY" -w '%{http_code}' -b "$INVITEE_JAR" \
+  -H 'Content-Type: application/json' -H "Origin: $WEB" \
+  -d "{\"token\":\"$TOKEN\"}" "$WEB/api/v1/invitations/accept")
+[ "$code" = 200 ] || { cat "$BODY"; fail "accept returned $code"; }
+curl -s -o "$BODY" -b "$INVITEE_JAR" "$WEB/team"
+grep -q "$EMAIL" "$BODY" && grep -q "$INVITEE" "$BODY" || fail "the new manager's team page is missing people"
+
+echo "8. Sign out; the old session cookie no longer opens the dashboard"
 cp "$JAR" "$OLD_JAR"
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
   -H 'Content-Type: application/json' -H "Origin: $WEB" -d '{}' "$WEB/api/v1/auth/sign-out")
@@ -71,4 +99,4 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST \
 location=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$OLD_JAR" "$WEB/dashboard")
 [[ "$location" == */login ]] || fail "old session still opens the dashboard (redirect: '$location')"
 
-echo "OK: sign up -> company setup -> dashboard -> team -> switch company -> sign out"
+echo "OK: sign up -> company setup -> dashboard -> team -> switch company -> invite -> sign out"

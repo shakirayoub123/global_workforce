@@ -4,6 +4,32 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Sprint S1, Step 3: Invite managers
+
+### D-065 `invitations` table (plan §5)
+
+Migration `0005_invitations`: `company_id`, lower-cased `email`, `role`, `token_hash`, `invited_by`, `expires_at`, `accepted_at` / `accepted_by`, `revoked_at` and the standard timestamps, with RLS `tenant_isolation`. A partial unique index allows only one pending invitation (not accepted, not revoked) per email per company. Expiry is checked when the link is used, so expired invitations stay listed and an admin can send a fresh link.
+
+### D-066 Link tokens: random, hashed, shown once
+
+The link is `/invite/{token}`, where the token is 32 random bytes (`node:crypto`, base64url, 43 characters). Only its SHA-256 hash is stored, so a database leak doesn't expose working links. The token is returned once, by `POST /api/v1/invitations`; to get another link the admin invites again ("New link"), which revokes the old one. Links last 7 days (`INVITATION_TTL_DAYS`). There's no email sending yet (plan: Resend/Brevo later), so the admin copies the link and shares it.
+
+### D-067 Who can invite, and whom
+
+Only admins can create, list or cancel invitations. Only `admin` and `manager` can be invited by email; workers join with an employee code and PIN (S1.4), so `role: worker` is a 400. Inviting someone who is already a member returns 409 `ALREADY_MEMBER`, or `MEMBER_DISABLED` if their access was removed (restore it on the Team page instead).
+
+### D-068 Accepting: must be signed in with the invited email
+
+`GET /api/v1/invitations/token/{token}` is public, because the link itself is the secret; it returns the company, role, inviter and email for the invite page. `POST /api/v1/invitations/accept` needs a session whose email matches the invitation (403 `INVITATION_EMAIL_MISMATCH`). It creates an active membership and marks the invitation accepted in one transaction, with the invitation row locked `FOR UPDATE`. Reusing a link gives 410 `INVITATION_USED`; an expired link gives 410 `INVITATION_EXPIRED`; a revoked or unknown link gives 404. These are system queries on `db` (the person isn't in the company yet). Better Auth doesn't verify emails yet, so the token alone proves the person received the invite; email verification comes with the email provider. `errorResponses` now documents 410.
+
+The invitation routes are two routers on the same prefix: admin routes (tenant) and link routes (public / signed in). Their middleware is attached per route, because a `router.use('*')` would leak onto the other router under the same prefix.
+
+### D-069 Invite page and auth redirects
+
+`/invite/[token]` is public (the proxy allows `/invite/*`). Signed out, it offers "Create an account" (`/signup?invite=…`, with the email pre-filled and read-only) or "I already have an account" (`/login?invite=…`); both come back to the invite page afterwards. Signed in with the right email, it shows "Accept invitation", which switches to the new company and opens the dashboard. Signed in with another email, it offers to switch account. The Team page shows admins an Invitations card: invite dialog with a copyable link, pending list with "New link" and "Cancel". Added shadcn `dialog` (Base UI, no new npm dependency). The CI smoke test now covers invite → sign up → accept → Team page.
+
+---
+
 ## 2026-12-03 — Sprint S1, Step 2: Team page and company switching
 
 ### D-061 Members API and who may use it

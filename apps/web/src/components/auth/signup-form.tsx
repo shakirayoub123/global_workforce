@@ -20,7 +20,10 @@ import { FormError } from './form-error';
 /** Better Auth's default minimum; the API enforces it, this only gives early feedback. */
 const MIN_PASSWORD_LENGTH = 8;
 
-export function SignupForm() {
+/** Set when signing up from an invitation link: the account must use the invited email. */
+export type SignupInvite = { token: string; email: string; companyName: string };
+
+export function SignupForm({ invite }: { invite?: SignupInvite }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -36,8 +39,8 @@ export function SignupForm() {
       String(form.get('password')),
     );
     if (result.ok) {
-      // New accounts set up their company next.
-      router.replace('/onboarding');
+      // Invited people go back to accept; everyone else sets up their company next.
+      router.replace(invite ? `/invite/${invite.token}` : '/onboarding');
       router.refresh();
       return;
     }
@@ -53,7 +56,11 @@ export function SignupForm() {
     <Card>
       <CardHeader>
         <CardTitle>Create your account</CardTitle>
-        <CardDescription>You can set up your company after signing up.</CardDescription>
+        <CardDescription>
+          {invite
+            ? `Then you can join ${invite.companyName}.`
+            : 'You can set up your company after signing up.'}
+        </CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit}>
         <CardContent className="flex flex-col gap-4">
@@ -64,7 +71,15 @@ export function SignupForm() {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              defaultValue={invite?.email}
+              readOnly={!!invite}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="password">Password</Label>
@@ -87,7 +102,10 @@ export function SignupForm() {
           </Button>
           <p className="text-sm text-muted-foreground">
             Already have an account?{' '}
-            <Link href="/login" className="text-foreground underline underline-offset-4">
+            <Link
+              href={invite ? `/login?invite=${invite.token}` : '/login'}
+              className="text-foreground underline underline-offset-4"
+            >
               Sign in
             </Link>
           </p>

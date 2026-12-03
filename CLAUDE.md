@@ -45,6 +45,7 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - Tests sit next to the code as `*.test.ts` (Vitest) and call `app.request()`.
 - Routes that need a signed-in user: `createRouter<AuthedEnv>()`, `router.use('*', requireAuth)` and `security: authSecurity` (from `src/middleware/auth.ts`); read the user from `c.var.user`. Better Auth's own endpoints are at `/api/v1/auth/*` (configured in `src/lib/auth.ts`).
 - Company-scoped routes (almost every business route): `createRouter<TenantEnv>()`, `router.use('*', requireAuth, requireTenant)` and `request: { headers: tenantHeadersSchema }`. The client picks the company with the `X-Company-Id` header (ids come from `GET /api/v1/me`). Services take `c.var.tenant.companyId` and run their queries in `withTenant(db, companyId, (tx) => ...)`; for role rules add `middleware: [requireRole('admin', ...)] as const` (`src/middleware/rbac.ts`) to the route, or check `c.var.tenant.role` in the service.
+- Several routers mounted at the same path (e.g. public + company-scoped routes of one module): put middleware on each route (`middleware: [requireAuth, requireTenant] as const`), not `router.use('*')`, which would also run for the other routers under that path.
 
 ## Web conventions (`apps/web`)
 

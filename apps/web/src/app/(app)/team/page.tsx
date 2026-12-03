@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { InvitationsPanel } from '@/components/team/invitations-panel';
 import { MembersTable } from '@/components/team/members-table';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
@@ -39,20 +40,31 @@ export default async function TeamPage() {
   }
 
   const api = await getServerApi();
-  const { data, error } = await api.GET('/api/v1/members', {
-    params: { header: { 'x-company-id': current.companyId } },
-    cache: 'no-store',
-  });
-  if (!data) throw new Error(error?.message ?? 'Could not load the team');
+  const tenantHeader = { 'x-company-id': current.companyId };
+  const isAdmin = current.role === 'admin';
+  const [members, invitations] = await Promise.all([
+    api.GET('/api/v1/members', { params: { header: tenantHeader }, cache: 'no-store' }),
+    // Only admins manage invitations.
+    isAdmin
+      ? api.GET('/api/v1/invitations', { params: { header: tenantHeader }, cache: 'no-store' })
+      : null,
+  ]);
+  if (!members.data) throw new Error(members.error?.message ?? 'Could not load the team');
 
   return (
     <div className="flex flex-col gap-6">
       {header}
+      {isAdmin && (
+        <InvitationsPanel
+          initialInvitations={invitations?.data?.items ?? []}
+          companyId={current.companyId}
+        />
+      )}
       <MembersTable
-        initialMembers={data.items}
+        initialMembers={members.data.items}
         companyId={current.companyId}
         currentUserId={me.user.id}
-        canManage={current.role === 'admin'}
+        canManage={isAdmin}
       />
     </div>
   );

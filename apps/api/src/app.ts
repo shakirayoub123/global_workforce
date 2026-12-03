@@ -6,6 +6,7 @@ import { env } from './lib/env.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
 import { companiesRoutes } from './modules/companies/routes.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { invitationLinkRoutes, invitationsRoutes } from './modules/invitations/routes.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { membersRoutes } from './modules/members/routes.ts';
 
@@ -38,6 +39,8 @@ app.route(`${API_PREFIX}/health`, healthRoutes);
 app.route(`${API_PREFIX}/me`, meRoutes);
 app.route(`${API_PREFIX}/companies`, companiesRoutes);
 app.route(`${API_PREFIX}/members`, membersRoutes);
+app.route(`${API_PREFIX}/invitations`, invitationLinkRoutes);
+app.route(`${API_PREFIX}/invitations`, invitationsRoutes);
 
 // OpenAPI document (source for @workforce/api-client)
 app.openAPIRegistry.registerComponent('securitySchemes', 'cookieAuth', {

@@ -17,7 +17,8 @@ import { Label } from '@/components/ui/label';
 import { signIn } from '@/lib/auth-client';
 import { FormError } from './form-error';
 
-export function LoginForm() {
+/** `inviteToken`: signing in from an invitation link returns to it afterwards. */
+export function LoginForm({ inviteToken }: { inviteToken?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -29,7 +30,7 @@ export function LoginForm() {
     setError(null);
     const result = await signIn(String(form.get('email')), String(form.get('password')));
     if (result.ok) {
-      router.replace('/dashboard');
+      router.replace(inviteToken ? `/invite/${inviteToken}` : '/dashboard');
       router.refresh();
       return;
     }
@@ -69,7 +70,10 @@ export function LoginForm() {
           </Button>
           <p className="text-sm text-muted-foreground">
             New here?{' '}
-            <Link href="/signup" className="text-foreground underline underline-offset-4">
+            <Link
+              href={inviteToken ? `/signup?invite=${inviteToken}` : '/signup'}
+              className="text-foreground underline underline-offset-4"
+            >
               Create an account
             </Link>
           </p>

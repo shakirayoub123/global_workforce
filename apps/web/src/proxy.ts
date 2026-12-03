@@ -12,9 +12,11 @@ const SESSION_COOKIES = ['better-auth.session_token', '__Secure-better-auth.sess
 export function proxy(request: NextRequest) {
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
   const { pathname } = request.nextUrl;
-  const isAuthPage = pathname === '/login' || pathname === '/signup';
+  // Invitation links work signed out too: the page offers sign-in or sign-up.
+  const isPublicPage =
+    pathname === '/login' || pathname === '/signup' || pathname.startsWith('/invite/');
 
-  if (!hasSession && !isAuthPage) {
+  if (!hasSession && !isPublicPage) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
   return NextResponse.next();
