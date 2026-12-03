@@ -4,6 +4,22 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Web theme modelled on OrbynAdmin
+
+### D-051 Look and layout follow OrbynAdmin (MIT)
+
+At the product owner's request the web app takes its look from [OrbynAdmin](https://github.com/masondevx/orbynadmin) (MIT, Next.js 16 + Tailwind 4 + shadcn/ui). We **rebuilt** its patterns on our stack rather than cloning the template: it uses shadcn's Radix style while we use Base UI (`base-nova`), and most of its 70 demo pages don't apply. Taken over: chart colour tokens, radius 0.65rem, scrollbar and touch-input CSS (credited in `globals.css`); the inset, icon-collapsible shadcn sidebar with a company switcher on top, grouped menu (Overview, Workforce, Operations, Company) and user menu at the bottom; the sticky translucent header with sidebar toggle, breadcrumb and theme toggle; the split-screen sign-in layout with a gradient panel (our own product text in place of its sample testimonial); stat cards. Not taken (yet): command palette, notifications, theme customizer, charts and data tables. Those come with the sprints that need them, each with pinned versions.
+
+### D-052 New dependency: `next-themes` 0.4.6 (MIT)
+
+Light/dark/system mode without a flash of the wrong theme on load (it sets the class on `<html>` before React runs). Same library OrbynAdmin uses.
+
+### D-053 shadcn components added
+
+`sidebar` (with `sheet`, `separator`, `skeleton`, `tooltip`), `dropdown-menu`, `avatar`, `breadcrumb`, `badge`. No new packages. The generated `hooks/use-mobile.ts` was rewritten with `useSyncExternalStore`, because the generated version sets state inside an effect and fails our lint rules.
+
+---
+
 ## 2026-12-03 — Phase 0, Step 7: Login page and empty dashboard
 
 No new npm dependencies. shadcn `input`, `label` and `card` were added (copied source files using the existing `@base-ui/react`).
