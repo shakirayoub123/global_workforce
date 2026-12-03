@@ -4,6 +4,56 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-03 — Phase 0, Step 4: Drizzle schema, migrations, tenant isolation
+
+### D-026 New dependencies (`packages/db`)
+
+| Package            | Version       | Licence    | Why                                        |
+| ------------------ | ------------- | ---------- | ------------------------------------------ |
+| `drizzle-orm`      | 0.45.4        | Apache-2.0 | ORM from the plan (1.0 is still beta)      |
+| `drizzle-kit`      | 0.31.11       | MIT        | Migrations from the plan (dev)             |
+| `pg` + `@types/pg` | 8.23.1        | MIT        | Postgres driver — see D-027                |
+| `uuid`             | 14.0.3        | MIT        | UUIDv7 ids (Postgres 17 has no `uuidv7()`) |
+| `vitest` + `vite`  | 5.1.2 + 8.4.1 | MIT        | Database tests (dev)                       |
+
+drizzle-kit pulls in `esbuild`, whose install script pnpm blocks by default; it is approved in `pnpm-workspace.yaml` (`allowBuilds: esbuild: true`). It only checks esbuild's platform binary.
+
+### D-027 `pg` (node-postgres) instead of `postgres` (postgres.js)
+
+The plan's day-1 commands install `postgres`, which is licensed under the **Unlicense** — not on the MIT/BSD/Apache list in CLAUDE.md. `pg` is MIT, mature, and fully supported by Drizzle and Better Auth.
+
+### D-028 Tables in this step
+
+`companies`, `users`, `memberships`, `projects`, `project_sites`, `attendance_events` (the plan's first-week list). Conventions:
+
+- UUIDv7 primary keys generated in the app (`newId()`); Drizzle `casing: 'snake_case'` maps camelCase fields to snake_case columns.
+- Business tables have `company_id` (FK), `created_at`, `updated_at`, `deleted_at` (timestamptz, UTC) and an index starting with `company_id`.
+- `users` and `memberships` follow Better Auth's required user fields so step 5 can map onto them instead of adding parallel tables. `memberships` holds the per-company role, worker `employee_code` (unique per company) and `pin_hash`.
+- `project_sites`: fence is a polygon (`geofence`) **or** a circle (`center` + `radius_m`), enforced by a CHECK; GiST indexes on both.
+- **Exception to the column rule:** `attendance_events` is append-only (plan §5), so it has `created_at` only — no `updated_at`/`deleted_at`. `(company_id, client_id)` is unique, making offline re-sends idempotent.
+
+### D-029 PostGIS `geography`, with a fix-up for drizzle-kit
+
+Locations use `geography(…, 4326)` (distances in metres, as the plan specifies). drizzle-kit wraps unknown types in quotes, producing invalid SQL, so `db:generate` runs `packages/db/scripts/fix-geography.ts` afterwards to unquote them. Values are written as EWKT (`'SRID=4326;POINT(lng lat)'`); services should use PostGIS functions in SQL to read and compare them.
+
+### D-030 Tenant isolation: RLS + a non-owner role per transaction
+
+- Migration 0000 (hand-written) creates the `workforce_tenant` role (NOLOGIN, not the table owner), the function `app_current_company_id()` (reads `app.company_id`, NULL if unset) and default grants: SELECT, INSERT, UPDATE on new tables — **no DELETE** (soft deletes only).
+- Every table has RLS enabled. Business tables: policy `company_id = app_current_company_id()` for reads and writes. `companies`: own row only. `users`: read-only, and only users with a membership in the current company.
+- `withTenant(db, companyId, fn)` runs `fn` in a transaction with `set_config('app.company_id', …, true)` and `SET LOCAL ROLE workforce_tenant`. Without a company set, tenant queries return nothing.
+- Queries straight on `db` run as the connection user (table owner) and bypass RLS — meant for system work only (migrations, auth flows, jobs, super admin).
+- Migration 0002 revokes UPDATE on `attendance_events`, making it append-only for tenants.
+
+### D-031 Database tests run in CI
+
+`packages/db/src/tenant.test.ts` seeds two companies and proves: each tenant sees only its own rows in every table; nothing is visible without a company; cross-company inserts fail and updates match nothing; attendance can't be updated and nothing can be deleted; geography distance works in metres; every table in `public` has RLS enabled. The tests skip when `DATABASE_URL` is unset (no local Docker) and run in CI's database job after `pnpm db:migrate` (run twice to prove re-runs are safe). CI's check job also fails if the schema changed without a committed migration.
+
+### D-032 Vitest only looks in `src/`
+
+`vitest.config.ts` in `apps/api` and `packages/db` sets `include: ['src/**/*.test.ts']`, so stale compiled tests in `dist/` are never run.
+
+---
+
 ## 2026-12-03 — Phase 0, Step 3: CI (GitHub Actions)
 
 ### D-023 One workflow, two jobs

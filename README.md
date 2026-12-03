@@ -36,6 +36,7 @@ pnpm install
 cp .env.example .env            # local defaults
 cp .env.example apps/web/.env.local
 pnpm db:up                      # start local services
+pnpm db:migrate                 # create the tables
 pnpm dev                        # API on :8787, web on :3000
 ```
 
@@ -61,5 +62,7 @@ Then open http://localhost:3000. It should show **API: ok**.
 | `pnpm test`                   | Run tests (Vitest)                                  |
 | `pnpm api:generate`           | Regenerate the API client from the OpenAPI document |
 | `pnpm db:up` / `pnpm db:down` | Start / stop local services                         |
+| `pnpm db:generate`            | Create a migration from schema changes              |
+| `pnpm db:migrate`             | Apply migrations to `DATABASE_URL`                  |
 
 MinIO console: http://localhost:9001 (user `minio`, password `minio12345`).

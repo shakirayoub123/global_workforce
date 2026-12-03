@@ -44,6 +44,14 @@ Multi-tenant Workforce Management SaaS (projects, GPS attendance, leave, invento
 - Web and mobile apps call the API only through `@workforce/api-client`.
 - Tests sit next to the code as `*.test.ts` (Vitest) and call `app.request()`.
 
+## Database conventions (`packages/db`)
+
+- Define tables in `packages/db/src/schema/` with Drizzle. Use the helpers in `_shared.ts`: `id()`, `...timestamps`, `tenantPolicy(t.companyId)` and `geography({ type })`.
+- Every business table: `companyId` FK to `companies`, `...timestamps`, an index starting with `companyId`, and `tenantPolicy(t.companyId)`. A test fails if any table lacks RLS.
+- Money: `bigint` in paise. Time: `timestamp({ withTimezone: true })`. Never hard-delete business rows; set `deletedAt`.
+- After changing the schema, run `pnpm db:generate` and commit everything in `packages/db/drizzle/`. Never edit a migration that has already been merged. Hand-written SQL goes in a custom migration (`pnpm --filter @workforce/db exec drizzle-kit generate --custom --name=<name>`).
+- Anything a company's user triggers runs inside `withTenant(db, companyId, (tx) => ...)`. Use `db` directly only for system work (auth flows, jobs, super admin), and say so in a comment.
+
 ## Commands
 
 ```bash
@@ -55,6 +63,8 @@ pnpm lint         # ESLint in every package
 pnpm format       # Prettier
 pnpm db:up        # start Postgres+PostGIS, Valkey, MinIO (Docker)
 pnpm db:down      # stop them
+pnpm db:generate  # create a migration from schema changes (packages/db/drizzle)
+pnpm db:migrate   # apply migrations to DATABASE_URL
 pnpm test         # Vitest
 pnpm api:generate # export OpenAPI spec + regenerate @workforce/api-client
 pnpm format:check # what CI runs; fails on unformatted files

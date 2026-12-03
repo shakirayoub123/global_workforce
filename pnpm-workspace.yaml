@@ -1,6 +1,9 @@
 packages:
   - apps/*
   - packages/*
+# Packages allowed to run install scripts (pnpm blocks all others).
+allowBuilds:
+  esbuild: true
 minimumReleaseAgeExclude:
   - '@next/env@16.5.0'
   - '@next/eslint-plugin-next@16.5.0'

@@ -57,12 +57,33 @@ jobs:
             exit 1
           fi
 
+      - name: Database migrations are up to date
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- packages/db/drizzle)" ]; then
+            git status --short -- packages/db/drizzle
+            echo "::error::The schema changed without a migration. Run 'pnpm db:generate' and commit the result."
+            exit 1
+          fi
+
   database:
-    name: Postgres + PostGIS (docker compose)
+    name: Database (Postgres + PostGIS, migrations, RLS tests)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/workforce
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Start database
         run: docker compose up -d db
@@ -80,6 +101,15 @@ jobs:
 
       - name: Check PostGIS
         run: docker compose exec -T db psql -U app -d workforce -v ON_ERROR_STOP=1 -c "SELECT postgis_version();"
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Migrations are idempotent (second run is a no-op)
+        run: pnpm db:migrate
+
+      - name: Database tests (tenant isolation)
+        run: pnpm --filter @workforce/db test
 
       - name: Stop database
         if: always()
