@@ -4,5 +4,8 @@ export * from './health.ts';
 export * from './invitations.ts';
 export * from './me.ts';
 export * from './members.ts';
+export * from './project_members.ts';
+export * from './project_sites.ts';
+export * from './projects.ts';
 export * from './tenant.ts';
 export * from './workers.ts';

@@ -67,7 +67,7 @@ function SignInDetails({
   pin: string;
 }) {
   const [copied, setCopied] = useState(false);
-  const link = `${window.location.origin}/login?company=${companyCode}`;
+  const link = `${window.location.origin}/w/login?company=${companyCode}`;
   const text = `Hi ${name}, sign in to Workforce at ${link}\nCompany code: ${companyCode}\nEmployee code: ${employeeCode}\nPIN: ${pin}`;
 
   async function copy() {
@@ -90,8 +90,8 @@ function SignInDetails({
         <dd className="font-mono font-medium tracking-[0.3em]">{pin}</dd>
       </dl>
       <p className="text-xs text-muted-foreground">
-        They sign in on the <strong>Worker</strong> tab of the login page. You won&apos;t see this
-        PIN again; set a new one if it&apos;s lost.
+        They sign in at <strong>{`/w/login`}</strong>. You won&apos;t see this PIN again; set a new
+        one if it&apos;s lost.
       </p>
       <Button variant="outline" onClick={copy}>
         {copied ? <Check /> : <Copy />}

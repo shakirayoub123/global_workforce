@@ -38,7 +38,7 @@ export function WorkerLoginForm({ companyCode }: { companyCode?: string }) {
       String(form.get('pin')),
     );
     if (result.ok) {
-      router.replace('/dashboard');
+      router.replace('/worker');
       router.refresh();
       return;
     }

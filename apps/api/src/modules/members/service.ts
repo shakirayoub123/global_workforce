@@ -8,6 +8,7 @@ import {
   newId,
   users,
   withTenant,
+  workerProfiles,
   type Tx,
 } from '@workforce/db';
 import {
@@ -152,6 +153,13 @@ export async function createWorker(tenant: Tenant, input: CreateWorkerRequest): 
           pinHash,
         })
         .returning({ id: memberships.id });
+      // Start the worker's profile with defaults (plan §6.5). Admins fill it
+      // in later on the Worker page. Doing it here keeps GET /workers a simple
+      // join: every worker has exactly one profile row.
+      await tx.insert(workerProfiles).values({
+        companyId: tenant.companyId,
+        membershipId: membership!.id,
+      });
       return membership!.id;
     });
     return getMember(tenant, id);

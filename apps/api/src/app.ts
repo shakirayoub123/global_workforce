@@ -9,6 +9,10 @@ import { healthRoutes } from './modules/health/routes.ts';
 import { invitationLinkRoutes, invitationsRoutes } from './modules/invitations/routes.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { membersRoutes } from './modules/members/routes.ts';
+import { projectMembersRoutes } from './modules/projects/members/routes.ts';
+import { projectsRoutes } from './modules/projects/routes.ts';
+import { projectSitesRoutes } from './modules/projects/sites/routes.ts';
+import { workersRoutes } from './modules/workers/routes.ts';
 
 export const API_PREFIX = '/api/v1';
 
@@ -39,6 +43,12 @@ app.route(`${API_PREFIX}/health`, healthRoutes);
 app.route(`${API_PREFIX}/me`, meRoutes);
 app.route(`${API_PREFIX}/companies`, companiesRoutes);
 app.route(`${API_PREFIX}/members`, membersRoutes);
+app.route(`${API_PREFIX}/workers`, workersRoutes);
+// Sub-routers (same prefix) handle /projects/{id}/members and /sites; mount
+// them first so routes under /{id}/... are matched before the generic ones.
+app.route(`${API_PREFIX}/projects`, projectMembersRoutes);
+app.route(`${API_PREFIX}/projects`, projectSitesRoutes);
+app.route(`${API_PREFIX}/projects`, projectsRoutes);
 app.route(`${API_PREFIX}/invitations`, invitationLinkRoutes);
 app.route(`${API_PREFIX}/invitations`, invitationsRoutes);
 

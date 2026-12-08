@@ -25,6 +25,8 @@ export const meMembershipSchema = z
     companySlug: z.string(),
     role: membershipRoleSchema,
     status: membershipStatusSchema,
+    /** Workers only: the code they type at sign-in. Null for admins and managers. */
+    employeeCode: z.string().nullable(),
   })
   .meta({ id: 'MeMembership' });
 

@@ -14,6 +14,7 @@ export async function getMe(user: AuthUser): Promise<MeResponse> {
       companySlug: companies.slug,
       role: memberships.role,
       status: memberships.status,
+      employeeCode: memberships.employeeCode,
     })
     .from(memberships)
     .innerJoin(companies, eq(companies.id, memberships.companyId))

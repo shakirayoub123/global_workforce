@@ -35,8 +35,8 @@ export const navGroups: NavGroup[] = [
   {
     label: 'Workforce',
     items: [
-      { title: 'Projects', icon: FolderKanban, roles: STAFF },
-      { title: 'Workers', icon: Users, roles: STAFF },
+      { title: 'Projects', icon: FolderKanban, url: '/projects', roles: STAFF },
+      { title: 'Workers', icon: Users, url: '/workers', roles: STAFF },
       { title: 'Attendance', icon: CalendarCheck },
       { title: 'Leave', icon: CalendarDays },
     ],

@@ -5,7 +5,6 @@ import { GettingStarted, type SetupStep } from '@/components/app/getting-started
 import { StatCard } from '@/components/app/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { WorkerHome } from '@/components/app/worker-home';
 import { getCurrentMembership, getMe } from '@/lib/api-server';
 
 export const metadata: Metadata = { title: 'Dashboard' };
@@ -50,16 +49,10 @@ export default async function DashboardPage() {
   const [me, current] = await Promise.all([getMe(), getCurrentMembership()]); // cached
   if (!me || !current) redirect('/login');
 
+  // Workers have their own home at /worker (plan §8): a phone-first screen with
+  // no admin sidebar. Any stale link to /dashboard still routes them there.
+  if (current.role === 'worker') redirect('/worker');
   const firstName = me.user.name.split(' ')[0];
-  if (current.role === 'worker') {
-    return (
-      <WorkerHome
-        firstName={firstName ?? me.user.name}
-        companyName={current.companyName}
-        today={today()}
-      />
-    );
-  }
 
   const steps: SetupStep[] = [
     { title: 'Create your account', description: 'You’re signed in.', done: true },

@@ -4,6 +4,137 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-08 — Sprint S2, Step 3b: Project sites with a map-drawn geofence
+
+### D-094 New dependency: `maplibre-gl` 5.9.0 (BSD-3-Clause)
+
+Plan §2 names MapLibre GL as the map library. Pinned to 5.9.0 — the current stable. Its own dependencies (`@maplibre/maplibre-gl-style-spec`, `@mapbox/*` utilities, `kdbush`, `potpack`) are all BSD or ISC. CSS is imported where the map component mounts (`maplibre-gl/dist/maplibre-gl.css`), and the component is loaded through `next/dynamic` with `ssr: false` so none of it ships in the server bundle. For local dev the style points at OSM raster tiles (`openstreetmap.org`); production switches to Protomaps or MapTiler per plan §9 (OSM tiles are not for production), and that swap is a single string in `src/lib/geo.ts`.
+
+### D-095 Circle-mode first; polygons stay in the API shape but not the UI
+
+The API accepts either a circle (`center + radiusM`) or a `polygon` (closed GeoJSON ring) on create and update, and the `project_sites` table carries both columns from Phase 0 with a check constraint "one or the other". The UI only draws circles in S2.3b — click the map to place the centre, drag a radius slider — because MapLibre's native layers don't include a polygon-draw tool and a dedicated draw lib (mapbox-gl-draw, terra-draw) is its own sprint-sized decision. Polygon drawing will come in a follow-up without any API change.
+
+### D-096 Radius bounded to 5 m – 5 km, server-side
+
+`radiusMetresSchema` in `@workforce/validators` enforces `[5, 5000]` as an integer. The low end stops silly small fences that would fail even at good GPS accuracy; the high end stops a worker from being counted as "on site" from a kilometre away by a careless admin. The slider in the dialog exposes 10–2000 m — a tighter default range for construction work — but the API accepts the broader bounds for less-common cases.
+
+### D-097 Geometry round-trips as GeoJSON, writes as EWKT
+
+The service reads through `ST_AsGeoJSON(column)` so Postgres returns the geometry as a text JSON object the API parses once (never hex EWKB). Writes go in as EWKT strings like `SRID=4326;POINT(lng lat)` and `SRID=4326;POLYGON((lng lat, …))`. Drizzle's `customType` already stores the column as EWKT, and PostGIS validates the SRID — no application-side geometry library is needed on the API. The circle is approximated as a 64-vertex polygon only on the client for drawing; the stored data is always the mathematically exact centre + radius pair.
+
+### D-098 Web: Sites panel on the project detail page
+
+`ProjectSitesPanel` loads alongside the project and members on the server (`Promise.all` in `projects/[id]/page.tsx`). Admin sees Add / Edit / Remove actions; manager sees the preview only; worker can't open the page. Each site card shows a 160-px MapLibre preview. The Add / Edit dialog uses a `key={editing?.id ?? 'new'}`-mounted sub-form so form state initialises lazily (no `setState` inside `useEffect` — `react-hooks/set-state-in-effect`). A "Use my location" button pulls the browser's GPS to drop the centre, with a fall-back to a map click. Prior-session OSM reads come without an API key; the slider labels radius in metres or km.
+
+### D-099 openapi-typescript widens Zod tuples to arrays
+
+The generated client type for a GeoJSON `[lng, lat]` tuple is `number[]`, not `[number, number]`. The API has already Zod-validated the shape, so the panel narrows at the boundary with a small `as ProjectSite` cast on the response. When openapi-typescript adds `prefixItems` support (OpenAPI 3.1 tuples) we drop the cast.
+
+---
+
+## 2026-12-08 — Project creation polish
+
+### D-091 Add `projects.color` and a swatch in lists
+
+Migration `0009_projects_color` adds a nullable `text color` column to `projects`. The create and detail forms carry a hex-only Zod validator (`^#[0-9a-fA-F]{6}$`) and a picker that pairs a native `input[type=color]` with seven brand swatches so one click picks a sensible default. The Projects table shows a 10-px colour dot next to each project name, and the detail header shows a 12-px dot before the title; a project with no colour falls back to a slate dot. It is a visual helper only — nothing else branches on it.
+
+### D-092 Match the Workernu-reference's add-project layout, without scope-creeping fields
+
+The new "Add project" page copies the reference's shape (Show quick add toggle on top, one amber-chip section per group, sticky Save/Cancel at the bottom) but drops fields that don't belong here in our data model or this sprint:
+
+- Address / city / Zip / country live on `project_sites`, not projects (plan §5); they land with S2.3b.
+- Time zone is company-wide (`companies.timezone`), not per project.
+- Shift times, breaks and Check-in/out options are S3–S4 territory.
+- Comments/photos on check-in are S3 attendance config.
+- Client details, non-invoiceable, project economics, custom fields and tags fit S6+ and were skipped.
+
+What stayed: project title, code, colour, internal description for managers, GPS / Regular, status and dates. "Show quick add" keeps the fast path (name, type and status) available in one strip at the top.
+
+### D-093 Section icon tone switched to amber, matching the admin reference
+
+Every form section chip (New project and Add worker) uses `bg-amber-100 text-amber-700` (and the dark variant), mirroring the orange document icons in the reference. This replaces the per-section multi-tone chips (indigo / sky / emerald) on the project form. The Add worker form's chips stay the same for now — a later pass can unify both.
+
+---
+
+## 2026-12-08 — Sprint S2, Step 3a: Project members
+
+### D-086 Split S2.3 — members first, sites + map next
+
+The S2.3 line in the plan ("sites on a map" + "assign workers") is two different problems: a straightforward many-to-many assignment, and a MapLibre-based geofence editor plus PostGIS writes. Shipping them as S2.3a (members, this step) and S2.3b (sites + map, next) keeps the diffs reviewable and lets the admin flow — "assign the team" — land without waiting on the map dep.
+
+### D-087 `project_members` is a separate assignment table
+
+Migration `0008_project_members`: `company_id`, `project_id`, `membership_id` (unique per `project_id`), `assigned_by`, `assigned_at`, standard timestamps, with RLS `tenant_isolation`. One row per (project, person). The unique index on `(project_id, membership_id)` turns a duplicate add into a 23505 at the DB, which the service catches as 409 `ALREADY_ASSIGNED`. Deleting a membership keeps the assignment row (FK is `no action`), so an admin removing someone's access shows them cleanly on the old project records when that history matters later; for now the list page filters out non-active members.
+
+### D-088 Routes nested under `/projects/{id}/members`, mounted as a sibling router
+
+`GET /projects/{id}/members`, `POST /projects/{id}/members`, `DELETE /projects/{id}/members/{membershipId}` (plan §6.2). Admins and managers read; only admins change. The handlers live in their own `apps/api/src/modules/projects/members/` folder with a `createRouter<TenantEnv>()` so the OpenAPI document groups them with Projects. The app mounts the sibling router at the same `/projects` prefix _before_ the main one, so routes under `/{id}/...` match before the generic `/` and `/{id}` handlers.
+
+### D-089 A disabled member cannot be assigned
+
+The service checks the candidate is in this company and not `disabled` before it inserts (422 `MEMBER_DISABLED`). It does not try to re-activate anyone — the admin fixes the status on the Team page first. An invited member (hasn't accepted yet) can be assigned; they'll see the project once they join. Workers assigned here show on the admin and manager views; S3 will use the same table to filter the live attendance board by site.
+
+### D-090 Web: Members section on the project detail page, with search-to-add
+
+`ProjectMembersPanel` loads the assignments in parallel with the project row on the server (`Promise.all` in `projects/[id]/page.tsx`), so the whole page renders in one round-trip. The candidate pool is the company roster from `GET /members`, filtered client-side to active, not-already-assigned people. Add is a dialog with a single search box over name, employee code and email; remove is a per-row icon button with a browser `confirm`. On empty state the card leads with a dashed-border prompt and an "Assign the first person" button.
+
+---
+
+## 2026-12-08 — Sprint S2, Step 2: Projects
+
+### D-081 S2 order: projects before documents and bulk import
+
+Plan §6 lists workers (§6.5) before projects (§6.2), but the S2 gate — "Admin draws a site fence and assigns 50 imported workers" — needs projects and sites first. The remaining S2 steps follow this order:
+
+- S2.2 (this): projects CRUD (regular / GPS, status, dates).
+- S2.3 next: project sites with the geofence on a map (plan §6.2) + assigning workers to a project.
+- S2.4: bulk worker import from Excel/CSV (plan §6.5).
+- S2.5: KYC documents with R2 presigned uploads (plan §6.5), after the storage client lands with S3 selfies.
+
+Documents and the storage client move last so a working MinIO (or R2) isn't a prerequisite for the critical path to the gate.
+
+### D-082 Routes mounted at `/api/v1/projects`
+
+`GET /projects`, `GET /projects/{id}`, `POST /projects`, `PATCH /projects/{id}` (plan §6.2). Admins and managers read; only admins create or change. The list is unpaged for now (projects per company are small until sites and tasks arrive). The `projects` table and the `project_type` / `project_status` enums already exist from Phase 0 (migration `0001_tenancy_core.sql`), so S2.2 is API + UI only: no new migration.
+
+### D-083 `code` is optional, with a format but no uniqueness yet
+
+The project code is 1–20 letters, digits or dashes (same shape as employee codes). It's optional at create time — many single-site companies won't use codes — and stored upper-case. No unique constraint on `(company_id, code)` yet; projects per company are few enough that a duplicate would be a clerical error, not a correctness bug. If duplicates start showing up we'll add a partial unique index in a later migration.
+
+### D-084 Dates are `date` strings end-to-end
+
+`startDate` and `endDate` ride as ISO `YYYY-MM-DD` strings in the OpenAPI document and the typed client (not `Date` objects). Drizzle's `date` column round-trips the same string, so neither side has to reason about time zones for a scheduling field. The create request enforces `startDate <= endDate` in Zod, and the update request enforces the same when both are present on the patch body — the service does not re-read the row to validate a half-change, so a one-sided date change lands without a server-side comparison.
+
+### D-085 Web: Projects nav enabled; list / new / detail follow Worker's shape
+
+`components/app/nav.ts` points the "Projects" item at `/projects`. The list page reuses the Workers table shape (shadcn table, search, Add button to a dedicated `/projects/new` page) rather than opening a dialog, so the admin flow is consistent. An empty state prompts a first project with the same icon-chip card the Workers page used. The new-project form keeps the Worker form's section pattern (icon chip + description), with a shared `Segmented` picker for attendance type and status. The detail page edits in place with a "Saved" flash and Reset, matching the Worker profile form.
+
+---
+
+## 2026-12-08 — Sprint S2, Step 1: Worker profiles
+
+### D-076 `worker_profiles` is a separate one-to-one table (plan §5)
+
+Migration `0007_worker_profiles`: `company_id`, `membership_id` (unique FK), `phone`, `date_of_birth`, `address`, `pay_type` (`daily`/`monthly`), `rate_minor` (bigint paise), `emergency_contact_name`, `emergency_contact_phone`, standard timestamps, with RLS `tenant_isolation`. Kept in its own table rather than new columns on `memberships` because staff memberships have none of these fields, and payroll (S7) will join on it heavily. One profile per worker membership — the unique constraint on `membership_id` makes `GET /workers` a plain inner join. Bank details and skills are deferred to a later S2 step, and KYC documents are their own table (S2.2).
+
+### D-077 Profile row is created with the worker, not lazily
+
+`members/service.ts#createWorker` now also inserts a `worker_profiles` row with its defaults (daily pay, zero rate, every nullable field null) in the same system transaction that creates the user and membership. The alternative — creating the profile on first write — would complicate every read path and bias us toward "profile might not exist" checks. The insert runs on `db` (not `withTenant`), like the surrounding user/membership insert, because it is still part of the same system-work transaction the tenant middleware has already authorised.
+
+### D-078 Money is kept as a decimal string across the API boundary
+
+`rateMinor` is a bigint column (plan §5: "Store money as integer paise"). In the OpenAPI document and the typed client it rides as a decimal string (e.g. `"75000"` for ₹750.00), not a number, so values larger than `Number.MAX_SAFE_INTEGER` survive JSON transit intact. The web app converts rupees↔paise through `src/lib/money.ts` (`rupeesToPaise`, `paiseToRupeesInput`, `formatRupees`, and `payTypeLabel`), the single place that will swap when S7 reads the company's currency instead of hard-coding INR.
+
+### D-079 `/api/v1/workers` is a new module, not an extension of `/members`
+
+`GET /workers`, `GET /workers/{id}` and `PUT /workers/{id}/profile` live in `apps/api/src/modules/workers/`. Admins and managers read; only admins write. The `id` is the membership id (same shape as members), and the list is RLS-scoped, so no explicit company filter is needed. Adding a worker still goes through `POST /api/v1/members/workers` from S1.4 (D-073): it is a membership operation that happens to need a PIN, and the Workers page reuses the same `AddWorkerDialog` the Team page already uses. No changes to members routes or that CI smoke test.
+
+### D-080 Web: `/workers` list and `/workers/[id]` detail; nav swaps from "Soon" to a link
+
+`components/app/nav.ts` points the previously-disabled "Workers" item at `/workers`. The list reuses the Team page's search + Base-UI table pattern and shows name (linked to detail), employee code, phone, pay type + rate (right-aligned tabular numerals), and status; admins get a row dropdown with "Edit profile" and "Set new PIN" (re-using `SetPinDialog` from the Team components). The detail page has a single `WorkerProfileForm` with phone, DOB, address, pay type + rate, and two emergency-contact fields; managers see the same fields read-only. The form tracks a dirty flag so Save/Reset only enable on change, and shows a brief "Saved" confirmation. The Team page keeps its Add-worker / Set-PIN shortcuts so the existing smoke test is unaffected.
+
+---
+
 ## 2026-12-03 — Sprint S1, Step 4: Workers and PIN login
 
 ### D-070 Argon2id from Node itself, not a library

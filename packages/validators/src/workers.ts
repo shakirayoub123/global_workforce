@@ -6,6 +6,10 @@ import { z } from 'zod';
  */
 export const WORKER_EMAIL_DOMAIN = 'workers.invalid';
 
+/** Pay rate basis for a worker (plan §6.7). */
+export const workerPayTypeSchema = z.enum(['daily', 'monthly']);
+export type WorkerPayType = z.infer<typeof workerPayTypeSchema>;
+
 export const isWorkerPlaceholderEmail = (email: string) =>
   email.toLowerCase().endsWith(`@${WORKER_EMAIL_DOMAIN}`);
 
@@ -57,3 +61,78 @@ export const pinLoginRequestSchema = z
 
 export type CreateWorkerRequest = z.infer<typeof createWorkerRequestSchema>;
 export type PinLoginRequest = z.infer<typeof pinLoginRequestSchema>;
+
+/**
+ * A worker's extra fields (plan §5, §6.5). Bank details, skills and documents
+ * come in later S2 steps. `rateMinor` is money in the company's currency's
+ * minor unit (paise for INR), kept as a string to survive JSON transit of
+ * values larger than `Number.MAX_SAFE_INTEGER`.
+ */
+const INDIAN_PHONE = /^\+?[0-9][0-9 -]{5,19}$/;
+
+export const workerProfileSchema = z
+  .object({
+    phone: z.string().nullable(),
+    dateOfBirth: z.iso.date().nullable(),
+    address: z.string().nullable(),
+    payType: workerPayTypeSchema,
+    rateMinor: z.string().regex(/^\d+$/, 'Rate must be a whole number of paise'),
+    emergencyContactName: z.string().nullable(),
+    emergencyContactPhone: z.string().nullable(),
+  })
+  .meta({ id: 'WorkerProfile' });
+
+export type WorkerProfile = z.infer<typeof workerProfileSchema>;
+
+/** A worker as listed on /workers: member fields plus the profile summary. */
+export const workerSchema = z
+  .object({
+    id: z.uuid().meta({ description: 'Membership id' }),
+    userId: z.uuid(),
+    name: z.string(),
+    employeeCode: z.string().nullable(),
+    status: z.enum(['invited', 'active', 'disabled']),
+    pinLocked: z.boolean(),
+    joinedAt: z.iso.datetime(),
+    profile: workerProfileSchema,
+  })
+  .meta({ id: 'Worker' });
+
+export type Worker = z.infer<typeof workerSchema>;
+
+export const workerListResponseSchema = z
+  .object({ items: z.array(workerSchema) })
+  .meta({ id: 'WorkerList' });
+
+export const workerIdParamsSchema = z.object({
+  id: z.uuid().meta({ param: { name: 'id', in: 'path' }, description: 'Membership id' }),
+});
+
+/**
+ * Admin updates a worker's profile. Every field is optional so callers can
+ * change one thing at a time; nullable fields accept null to clear them.
+ */
+export const updateWorkerProfileRequestSchema = z
+  .object({
+    phone: z
+      .string()
+      .trim()
+      .regex(INDIAN_PHONE, 'Enter a valid phone number')
+      .nullable()
+      .optional(),
+    dateOfBirth: z.iso.date().nullable().optional(),
+    address: z.string().trim().max(500).nullable().optional(),
+    payType: workerPayTypeSchema.optional(),
+    rateMinor: z.string().regex(/^\d+$/, 'Rate must be a whole number of paise').optional(),
+    emergencyContactName: z.string().trim().max(100).nullable().optional(),
+    emergencyContactPhone: z
+      .string()
+      .trim()
+      .regex(INDIAN_PHONE, 'Enter a valid phone number')
+      .nullable()
+      .optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to change')
+  .meta({ id: 'UpdateWorkerProfileRequest' });
+
+export type UpdateWorkerProfileRequest = z.infer<typeof updateWorkerProfileRequestSchema>;

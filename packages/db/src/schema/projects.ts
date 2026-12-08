@@ -22,6 +22,8 @@ export const projects = pgTable(
     name: text().notNull(),
     code: text(),
     description: text(),
+    /** Hex colour like `#63A112`, shown as a tag in lists. */
+    color: text(),
     type: projectType().notNull().default('regular'),
     status: projectStatus().notNull().default('active'),
     startDate: date(),

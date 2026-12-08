@@ -14,6 +14,12 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const current = await getCurrentMembership();
   if (!current) redirect('/onboarding');
 
+  // Workers get a full-bleed, phone-first shell (plan §8). Staff see the admin
+  // sidebar + header layout.
+  if (current.role === 'worker') {
+    return <div className="flex min-h-svh flex-col bg-background">{children}</div>;
+  }
+
   return (
     <TooltipProvider delay={0}>
       <SidebarProvider>
