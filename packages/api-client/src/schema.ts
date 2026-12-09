@@ -1545,6 +1545,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
                 /** @description Unexpected server error */
                 500: {
                     headers: {
@@ -1656,6 +1665,106 @@ export interface paths {
                 };
                 /** @description Request is valid but breaks a business rule */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send check-ins and check-outs saved offline
+         * @description Workers only. Up to 50 events, applied oldest first with the same rules as check-in/out. Each gets a result: `created`, `duplicate` (already stored) or `rejected` (refused for good; drop it). A 5xx means nothing is known: resend the batch, which is safe.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AttendanceSyncRequest"];
+                };
+            };
+            responses: {
+                /** @description One result per event */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceSyncResponse"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many requests */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3517,6 +3626,35 @@ export interface components {
             accuracy: number;
             /** @default false */
             isMocked: boolean;
+        };
+        AttendanceSyncResponse: {
+            results: components["schemas"]["AttendanceSyncResult"][];
+        };
+        AttendanceSyncResult: {
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            status: "created" | "duplicate" | "rejected";
+            event: components["schemas"]["AttendanceEvent"] & (Record<string, never> | null);
+            error: {
+                code: string;
+                message: string;
+            } | null;
+        };
+        AttendanceSyncRequest: {
+            events: components["schemas"]["AttendanceSyncEvent"][];
+        };
+        AttendanceSyncEvent: {
+            /** @enum {string} */
+            type: "check_in" | "check_out";
+            /** Format: uuid */
+            clientId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: date-time */
+            capturedAt: string;
+            location: components["schemas"]["AttendanceLocation"];
+            selfieKey?: string;
         };
         MyAttendance: {
             /** Format: date */

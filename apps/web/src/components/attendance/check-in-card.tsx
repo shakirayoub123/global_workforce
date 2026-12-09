@@ -1,24 +1,32 @@
 'use client';
 
 import type {
+  AttendanceEventType,
   AttendanceProject,
   AttendanceRequest,
   MyAttendanceResponse,
 } from '@workforce/validators';
-import { Camera, Loader2, LogIn, LogOut, MapPin, RotateCcw } from 'lucide-react';
+import { Camera, Clock, Loader2, LogIn, LogOut, MapPin, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import {
+  flushQueue,
+  isNetworkError,
+  listQueued,
+  saveQueued,
+  uploadSelfie,
+  type QueuedEvent,
+} from '@/lib/attendance-queue';
 import { distanceToSiteM, formatMetres } from '@/lib/geo';
 import { shrinkPhoto } from '@/lib/image';
 import { cn } from '@/lib/utils';
 
-type Action = 'check-in' | 'check-out';
-type Phase = 'idle' | 'camera' | 'uploading' | 'locating' | 'sending';
-type Notice = { kind: 'ok' | 'error'; text: string };
+type Phase = 'idle' | 'camera' | 'preparing' | 'locating' | 'sending';
+type Notice = { kind: 'ok' | 'error' | 'queued'; text: string };
 
-/** An event that may or may not have reached the server; resent as-is so it counts once. */
-type Unsent = { action: Action; body: AttendanceRequest };
+/** How often to retry sending the queue while something is waiting. */
+const RETRY_MS = 30_000;
 
 function locate(): Promise<GeolocationPosition> {
   return new Promise((resolve, reject) => {
@@ -53,19 +61,20 @@ function nearestSite(project: AttendanceProject, lng: number, lat: number) {
 }
 
 /**
- * The big Check in / Check out button (plan §7, worker screen). The phone's position
- * is only a hint shown to the worker: the API decides inside or outside the fence.
+ * The big Check in / Check out button (plan §7, worker screen). The phone's position is
+ * only a hint shown to the worker: the API decides inside or outside the fence. With no
+ * signal the event (and its selfie) is saved on the phone and sent later (plan §6.3).
  */
 export function CheckInCard({
   attendance,
   companyId,
+  userId,
 }: {
   attendance: MyAttendanceResponse;
   companyId: string;
+  userId: string;
 }) {
   const router = useRouter();
-  const checkedIn = attendance.state === 'checked_in';
-  const action: Action = checkedIn ? 'check-out' : 'check-in';
   const projects = attendance.projects;
   const [projectId, setProjectId] = useState<string | null>(
     attendance.openProjectId ?? projects[0]?.id ?? null,
@@ -73,10 +82,22 @@ export function CheckInCard({
   const [phase, setPhase] = useState<Phase>('idle');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [fixLine, setFixLine] = useState<string | null>(null);
-  const unsent = useRef<Unsent | null>(null);
-  const [hasUnsent, setHasUnsent] = useState(false);
+  const [queued, setQueued] = useState<QueuedEvent[]>([]);
   const camera = useRef<HTMLInputElement>(null);
   const gpsFix = useRef<Promise<GeolocationPosition> | null>(null);
+
+  // What the worker sees includes events still waiting on the phone.
+  const lastQueued = queued.at(-1);
+  const checkedIn = lastQueued
+    ? lastQueued.type === 'check_in'
+    : attendance.state === 'checked_in';
+  const openProjectId = lastQueued
+    ? lastQueued.type === 'check_in'
+      ? lastQueued.body.projectId
+      : null
+    : attendance.openProjectId;
+  const targetProjectId = checkedIn ? openProjectId : projectId;
+  const type: AttendanceEventType = checkedIn ? 'check_out' : 'check_in';
 
   const time = (iso: string) =>
     new Intl.DateTimeFormat('en-IN', {
@@ -85,53 +106,89 @@ export function CheckInCard({
       timeZone: attendance.timezone,
     }).format(new Date(iso));
 
-  async function send(item: Unsent) {
-    setPhase('sending');
-    const init = { params: { header: { 'x-company-id': companyId } }, body: item.body };
-    let result;
+  /** Sends whatever is queued; reports what the server refused. */
+  const syncNow = useCallback(async () => {
+    if (typeof indexedDB === 'undefined') return;
     try {
-      result =
-        item.action === 'check-in'
-          ? await api.POST('/api/v1/attendance/check-in', init)
-          : await api.POST('/api/v1/attendance/check-out', init);
+      const result = await flushQueue(userId, companyId);
+      setQueued(await listQueued(userId, companyId));
+      if (result.rejected.length > 0) {
+        setNotice({
+          kind: 'error',
+          text: result.rejected
+            .map(
+              (r) =>
+                `Not saved: ${r.item.type === 'check_in' ? 'in' : 'out'} at ${time(r.item.body.capturedAt)} — ${r.message}`,
+            )
+            .join('\n'),
+        });
+      } else if (result.sent > 0) {
+        setNotice({ kind: 'ok', text: 'Saved attendance sent.' });
+      }
+      if (result.sent > 0 || result.rejected.length > 0) router.refresh();
     } catch {
-      // No answer: it may or may not have been saved. Keep it and resend the same event.
-      unsent.current = item;
-      setHasUnsent(true);
-      setNotice({ kind: 'error', text: 'No network. Tap Try again — it will only count once.' });
-      setPhase('idle');
-      return;
+      // IndexedDB unavailable (private mode): nothing to send.
     }
-    unsent.current = null;
-    setHasUnsent(false);
-    setPhase('idle');
-    if (result.data) {
-      const e = result.data;
-      setNotice({
-        kind: 'ok',
-        text: `${e.type === 'check_in' ? 'Checked in' : 'Checked out'} at ${e.siteName ?? e.projectName}, ${time(e.capturedAt)}`,
-      });
-      router.refresh();
-    } else {
-      setNotice({ kind: 'error', text: result.error?.message ?? 'Something went wrong' });
-    }
+    // `time` only formats; the time zone doesn't change while the page is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, companyId, router]);
+
+  // Send the queue on open, when the network comes back, and every 30 s.
+  useEffect(() => {
+    void syncNow();
+    const onOnline = () => void syncNow();
+    window.addEventListener('online', onOnline);
+    const timer = window.setInterval(() => void syncNow(), RETRY_MS);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.clearInterval(timer);
+    };
+  }, [syncNow]);
+
+  async function queue(body: AttendanceRequest, photo: Blob | null) {
+    await saveQueued({ clientId: body.clientId, userId, companyId, type, body, photo, queuedAt: Date.now() });
+    setQueued(await listQueued(userId, companyId));
+    setNotice({
+      kind: 'queued',
+      text: `No signal. ${type === 'check_in' ? 'Check-in' : 'Check-out'} saved on this phone at ${time(body.capturedAt)}; it will be sent when you are back online.`,
+    });
   }
 
-  /** Shrinks the photo and uploads it; returns the key to send with the event. */
-  async function uploadSelfie(file: File): Promise<string> {
-    const photo = await shrinkPhoto(file);
-    const { data, error } = await api.POST('/api/v1/uploads', {
-      params: { header: { 'x-company-id': companyId } },
-      body: { purpose: 'selfie', contentType: 'image/jpeg', size: photo.size },
-    });
-    if (!data) throw new Error(error?.message ?? 'Could not upload the photo');
-    const put = await fetch(data.uploadUrl, {
-      method: data.method,
-      headers: data.headers,
-      body: photo,
-    });
-    if (!put.ok) throw new Error('Could not upload the photo. Try again.');
-    return data.key;
+  /** Try to send now; with no network, keep it on the phone instead. */
+  async function deliver(body: AttendanceRequest, photo: Blob | null) {
+    setPhase('sending');
+    try {
+      if (queued.length > 0) {
+        // Older events go first, so the day's order stays right.
+        await queue(body, photo);
+        await syncNow();
+        return;
+      }
+      let sendBody = body;
+      if (photo) sendBody = { ...body, selfieKey: await uploadSelfie(companyId, photo) };
+      const init = { params: { header: { 'x-company-id': companyId } }, body: sendBody };
+      const result =
+        type === 'check_in'
+          ? await api.POST('/api/v1/attendance/check-in', init)
+          : await api.POST('/api/v1/attendance/check-out', init);
+      if (result.data) {
+        const e = result.data;
+        setNotice({
+          kind: 'ok',
+          text: `${e.type === 'check_in' ? 'Checked in' : 'Checked out'} at ${e.siteName ?? e.projectName}, ${time(e.capturedAt)}`,
+        });
+        router.refresh();
+      } else if (result.response.status >= 500) {
+        await queue(sendBody, null); // server trouble: keep it and retry
+      } else {
+        setNotice({ kind: 'error', text: result.error?.message ?? 'Something went wrong' });
+      }
+    } catch (err) {
+      if (isNetworkError(err)) await queue(body, photo);
+      else setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Something went wrong' });
+    } finally {
+      setPhase('idle');
+    }
   }
 
   /** Starts the GPS fix now, so it runs while the worker takes the selfie. */
@@ -141,12 +198,8 @@ export function CheckInCard({
     gpsFix.current = promise;
   }
 
-  /** Main button: open the front camera (and start GPS) — or resend an unsent event. */
+  /** Main button: open the front camera and start GPS at the same time. */
   function onTap() {
-    if (hasUnsent && unsent.current) {
-      void send(unsent.current);
-      return;
-    }
     setNotice(null);
     startLocating();
     setPhase('camera');
@@ -155,35 +208,27 @@ export function CheckInCard({
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
-    setPhase('uploading');
-    let selfieKey: string;
+    setPhase('preparing');
+    let photo: Blob;
     try {
-      selfieKey = await uploadSelfie(file);
+      photo = await shrinkPhoto(file);
     } catch (err) {
       setPhase('idle');
-      setNotice({
-        kind: 'error',
-        text:
-          err instanceof TypeError
-            ? 'No network. Try again when you have signal.'
-            : err instanceof Error
-              ? err.message
-              : 'Could not upload the photo',
-      });
+      setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Could not read the photo' });
       return;
     }
-    await finish(selfieKey);
+    await finish(photo);
   }
 
   function withoutPhoto() {
     setNotice(null);
     startLocating();
-    void finish(undefined);
+    void finish(null);
   }
 
-  async function finish(selfieKey: string | undefined) {
-    const project = projects.find((p) => p.id === projectId);
-    if (!project || !gpsFix.current) return;
+  async function finish(photo: Blob | null) {
+    const project = projects.find((p) => p.id === targetProjectId);
+    if (!targetProjectId || !gpsFix.current) return;
     setPhase('locating');
     let position: GeolocationPosition;
     try {
@@ -194,7 +239,7 @@ export function CheckInCard({
       return;
     }
     const { latitude: lat, longitude: lng, accuracy } = position.coords;
-    const near = nearestSite(project, lng, lat);
+    const near = project ? nearestSite(project, lng, lat) : null;
     setFixLine(
       near
         ? near.distanceM === 0
@@ -202,16 +247,15 @@ export function CheckInCard({
           : `${formatMetres(near.distanceM)} from ${near.name} · ±${Math.round(accuracy)} m`
         : null,
     );
-    await send({
-      action,
-      body: {
+    await deliver(
+      {
         clientId: crypto.randomUUID(),
-        projectId: project.id,
+        projectId: targetProjectId,
         capturedAt: new Date(position.timestamp).toISOString(),
         location: { lat, lng, accuracy, isMocked: false },
-        ...(selfieKey ? { selfieKey } : {}),
       },
-    });
+      photo,
+    );
   }
 
   if (projects.length === 0 && !checkedIn) {
@@ -223,12 +267,11 @@ export function CheckInCard({
     );
   }
 
-  const busy = phase === 'uploading' || phase === 'locating' || phase === 'sending';
+  const busy = phase === 'preparing' || phase === 'locating' || phase === 'sending';
   const Icon = checkedIn ? LogOut : LogIn;
-  const label = hasUnsent
-    ? 'Try again'
-    : phase === 'uploading'
-      ? 'Sending photo…'
+  const label =
+    phase === 'preparing'
+      ? 'Preparing photo…'
       : phase === 'locating'
         ? 'Finding you…'
         : phase === 'sending'
@@ -265,7 +308,7 @@ export function CheckInCard({
       <button
         type="button"
         onClick={onTap}
-        disabled={busy || !projectId}
+        disabled={busy || !targetProjectId}
         className={cn(
           'inline-flex h-16 items-center justify-between rounded-2xl px-5 text-left text-lg font-semibold transition active:scale-[0.99] disabled:opacity-80',
           checkedIn
@@ -275,17 +318,11 @@ export function CheckInCard({
       >
         <span className="flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-full bg-neutral-950/15">
-            {busy ? (
-              <Loader2 className="size-5 animate-spin" />
-            ) : hasUnsent ? (
-              <RotateCcw className="size-5" />
-            ) : (
-              <Icon className="size-5" />
-            )}
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <Icon className="size-5" />}
           </span>
           {label}
         </span>
-        {!busy && !hasUnsent && <Camera className="size-5 opacity-60" aria-label="with a selfie" />}
+        {!busy && <Camera className="size-5 opacity-60" aria-label="with a selfie" />}
       </button>
       {/* Front camera on phones; a file picker on computers. */}
       <input
@@ -300,11 +337,11 @@ export function CheckInCard({
           void onPhoto(file);
         }}
       />
-      {!busy && !hasUnsent && (
+      {!busy && (
         <button
           type="button"
           onClick={withoutPhoto}
-          disabled={!projectId}
+          disabled={!targetProjectId}
           className="self-start text-sm text-neutral-500 underline-offset-4 hover:text-neutral-300 hover:underline"
         >
           No camera? {checkedIn ? 'Check out' : 'Check in'} without a photo
@@ -320,15 +357,17 @@ export function CheckInCard({
         <p
           role={notice.kind === 'error' ? 'alert' : 'status'}
           className={cn(
-            'rounded-xl px-3 py-2 text-sm',
-            notice.kind === 'ok' ? 'bg-lime-300/10 text-lime-200' : 'bg-red-500/10 text-red-300',
+            'rounded-xl px-3 py-2 text-sm whitespace-pre-line',
+            notice.kind === 'ok' && 'bg-lime-300/10 text-lime-200',
+            notice.kind === 'queued' && 'bg-amber-400/10 text-amber-200',
+            notice.kind === 'error' && 'bg-red-500/10 text-red-300',
           )}
         >
           {notice.text}
         </p>
       )}
 
-      {attendance.events.length > 0 && (
+      {(attendance.events.length > 0 || queued.length > 0) && (
         <ol className="mt-1 flex flex-col gap-1.5 text-sm">
           {attendance.events.map((e) => (
             <li key={e.id} className="flex items-center justify-between text-neutral-400">
@@ -340,14 +379,33 @@ export function CheckInCard({
                   )}
                 />
                 {e.type === 'check_in' ? 'In' : 'Out'} · {e.siteName ?? e.projectName}
-                {e.hasSelfie && (
-                  <Camera className="size-3.5 text-neutral-500" aria-label="selfie" />
+                {e.hasSelfie && <Camera className="size-3.5 text-neutral-500" aria-label="selfie" />}
+              </span>
+              <span className="font-mono text-neutral-300 tabular-nums">{time(e.capturedAt)}</span>
+            </li>
+          ))}
+          {queued.map((q) => (
+            <li key={q.clientId} className="flex items-center justify-between text-amber-200/80">
+              <span className="flex items-center gap-2">
+                <Clock className="size-3.5" />
+                {q.type === 'check_in' ? 'In' : 'Out'} · waiting to send
+                {(q.photo || q.body.selfieKey) && (
+                  <Camera className="size-3.5 opacity-70" aria-label="selfie" />
                 )}
               </span>
-              <span className="font-mono tabular-nums text-neutral-300">{time(e.capturedAt)}</span>
+              <span className="font-mono tabular-nums">{time(q.body.capturedAt)}</span>
             </li>
           ))}
         </ol>
+      )}
+      {queued.length > 0 && phase === 'idle' && (
+        <button
+          type="button"
+          onClick={() => void syncNow()}
+          className="inline-flex items-center gap-1.5 self-start text-sm text-amber-200/90 hover:text-amber-100"
+        >
+          <RefreshCw className="size-3.5" /> Send now
+        </button>
       )}
     </div>
   );

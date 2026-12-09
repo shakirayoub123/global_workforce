@@ -13,6 +13,7 @@ import {
 } from '@workforce/db';
 import {
   attendanceEventSchema,
+  attendanceSyncResponseSchema,
   createCompanyResponseSchema,
   createUploadResponseSchema,
   errorResponseSchema,
@@ -379,5 +380,40 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
     expect(plain.hasSelfie).toBe(false);
     const noSelfie = await call(workerAuth, `/attendance/events/${plain.id}/selfie`);
     expect(await errorCode(noSelfie)).toBe('NO_SELFIE');
+  });
+
+  it('syncs an offline batch in capture order, idempotently', async () => {
+    // The worker is checked in (previous test). Captured times are just ahead, in order A, B, C.
+    const at = (s: number) => new Date(Date.now() + s * 1000);
+    const a = { type: 'check_out', ...event(gpsProjectId, CENTER, 8, at(60)) };
+    const b = { type: 'check_in', ...event(gpsProjectId, FAR, 8, at(120)) };
+    const c = { type: 'check_in', ...event(gpsProjectId, CENTER, 8, at(180)) };
+    const batch = { events: [c, b, a] }; // out of order on purpose
+
+    const first = await post(workerAuth, '/attendance/sync', batch);
+    expect(first.status).toBe(200);
+    const results = attendanceSyncResponseSchema.parse(await first.json()).results;
+    expect(results.map((r) => [r.clientId, r.status])).toEqual([
+      [a.clientId, 'created'],
+      [b.clientId, 'rejected'],
+      [c.clientId, 'created'],
+    ]);
+    expect(results[1]!.error?.code).toBe('OUTSIDE_GEOFENCE');
+
+    // The phone lost the response and sends the same batch again.
+    const again = attendanceSyncResponseSchema.parse(
+      await (await post(workerAuth, '/attendance/sync', batch)).json(),
+    );
+    expect(again.results.map((r) => r.status)).toEqual(['duplicate', 'rejected', 'duplicate']);
+    expect(again.results[0]!.event?.id).toBe(results[0]!.event?.id);
+  });
+
+  it('refuses an empty or oversized batch', async () => {
+    expect((await post(workerAuth, '/attendance/sync', { events: [] })).status).toBe(400);
+    const many = Array.from({ length: 51 }, () => ({
+      type: 'check_in',
+      ...event(gpsProjectId, CENTER),
+    }));
+    expect((await post(workerAuth, '/attendance/sync', { events: many })).status).toBe(400);
   });
 });

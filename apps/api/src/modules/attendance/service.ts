@@ -25,6 +25,9 @@ import {
   type AttendanceEventType,
   type AttendanceProject,
   type AttendanceRequest,
+  type AttendanceSyncRequest,
+  type AttendanceSyncResponse,
+  type AttendanceSyncResult,
   type MyAttendanceResponse,
   type SignedUrlResponse,
 } from '@workforce/validators';
@@ -308,6 +311,53 @@ export async function recordAttendance(
     const [row] = await selectEvents(tx).where(eq(attendanceEvents.id, id));
     return { event: toEvent(row!), created: true };
   });
+}
+
+/**
+ * Offline queue upload (plan §6.3). Events run oldest first, each on its own transaction
+ * through the same rules as check-in/out, so the day's state builds up in order. A
+ * business-rule refusal (outside the fence, too old, ...) is `rejected` and the device
+ * drops it; a repeat is `duplicate`. Anything unexpected (database down) fails the whole
+ * call with 500 and the device resends the batch, which is safe because every event is
+ * idempotent.
+ */
+export async function syncAttendance(
+  tenant: Tenant,
+  userId: string,
+  request: AttendanceSyncRequest,
+): Promise<AttendanceSyncResponse> {
+  const ordered = [...request.events].sort(
+    (a, b) => new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime(),
+  );
+  const results: AttendanceSyncResult[] = [];
+  for (const { type, ...event } of ordered) {
+    try {
+      let outcome;
+      try {
+        outcome = await recordAttendance(tenant, userId, type, event);
+      } catch (error) {
+        // Raced with an earlier send of the same event: this time it's a replay.
+        if (error instanceof ApiError && error.code === 'DUPLICATE_EVENT') {
+          outcome = await recordAttendance(tenant, userId, type, event);
+        } else throw error;
+      }
+      results.push({
+        clientId: event.clientId,
+        status: outcome.created ? 'created' : 'duplicate',
+        event: outcome.event,
+        error: null,
+      });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status >= 500) throw error;
+      results.push({
+        clientId: event.clientId,
+        status: 'rejected',
+        event: null,
+        error: { code: error.code, message: error.message },
+      });
+    }
+  }
+  return { results };
 }
 
 /**

@@ -24,18 +24,20 @@ export const attendanceLocationSchema = z
   })
   .meta({ id: 'AttendanceLocation' });
 
+const attendanceRequestShape = {
+  /** Idempotency key made on the device: a retry with the same id returns the first result. */
+  clientId: z.uuid(),
+  projectId: z.uuid(),
+  /** Device time of the tap, with offset. May be up to 48 hours old when sent from the offline queue. */
+  capturedAt: z.iso.datetime({ offset: true }),
+  location: attendanceLocationSchema,
+  /** Optional selfie: the `key` from `POST /uploads` with purpose `selfie`, uploaded by this worker. */
+  selfieKey: z.string().min(1).max(300).optional(),
+};
+
 /** Body of check-in and check-out. The server decides inside/outside; it never trusts the device. */
 export const attendanceRequestSchema = z
-  .object({
-    /** Idempotency key made on the device: a retry with the same id returns the first result. */
-    clientId: z.uuid(),
-    projectId: z.uuid(),
-    /** Device time of the tap, with offset. May be up to 48 hours old when sent from the offline queue. */
-    capturedAt: z.iso.datetime({ offset: true }),
-    location: attendanceLocationSchema,
-    /** Optional selfie: the `key` from `POST /uploads` with purpose `selfie`, uploaded by this worker. */
-    selfieKey: z.string().min(1).max(300).optional(),
-  })
+  .object(attendanceRequestShape)
   .meta({ id: 'AttendanceRequest' });
 
 export type AttendanceRequest = z.infer<typeof attendanceRequestSchema>;
@@ -62,6 +64,44 @@ export const attendanceEventSchema = z
     hasSelfie: z.boolean(),
   })
   .meta({ id: 'AttendanceEvent' });
+
+/* ---------- Offline sync (plan §6.3: POST /attendance/sync) ---------- */
+
+/** Most events accepted in one sync call. A day offline is a handful; this is a backstop. */
+export const SYNC_MAX_EVENTS = 50;
+
+export const attendanceSyncEventSchema = z
+  .object({ type: attendanceEventTypeSchema, ...attendanceRequestShape })
+  .meta({ id: 'AttendanceSyncEvent' });
+
+export type AttendanceSyncEvent = z.infer<typeof attendanceSyncEventSchema>;
+
+export const attendanceSyncRequestSchema = z
+  .object({ events: z.array(attendanceSyncEventSchema).min(1).max(SYNC_MAX_EVENTS) })
+  .meta({ id: 'AttendanceSyncRequest' });
+
+export type AttendanceSyncRequest = z.infer<typeof attendanceSyncRequestSchema>;
+
+export const attendanceSyncResultSchema = z
+  .object({
+    clientId: z.uuid(),
+    /**
+     * `created`: stored now. `duplicate`: already stored (an earlier send got through).
+     * `rejected`: refused for good (e.g. outside the fence); don't resend it.
+     */
+    status: z.enum(['created', 'duplicate', 'rejected']),
+    event: attendanceEventSchema.nullable(),
+    error: z.object({ code: z.string(), message: z.string() }).nullable(),
+  })
+  .meta({ id: 'AttendanceSyncResult' });
+
+export type AttendanceSyncResult = z.infer<typeof attendanceSyncResultSchema>;
+
+export const attendanceSyncResponseSchema = z
+  .object({ results: z.array(attendanceSyncResultSchema) })
+  .meta({ id: 'AttendanceSyncResponse' });
+
+export type AttendanceSyncResponse = z.infer<typeof attendanceSyncResponseSchema>;
 
 export const attendanceEventIdParamsSchema = z.object({
   id: z.uuid().meta({ param: { name: 'id', in: 'path' }, description: 'Attendance event id' }),

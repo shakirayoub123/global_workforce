@@ -3,6 +3,8 @@ import {
   attendanceEventIdParamsSchema,
   attendanceEventSchema,
   attendanceRequestSchema,
+  attendanceSyncRequestSchema,
+  attendanceSyncResponseSchema,
   myAttendanceResponseSchema,
   signedUrlResponseSchema,
   tenantHeadersSchema,
@@ -11,8 +13,13 @@ import { createRouter, type TenantEnv } from '../../lib/create-router.ts';
 import { errorResponses } from '../../lib/openapi.ts';
 import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
+import { rateLimit } from '../../middleware/rate-limit.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
-import { getMyAttendance, getSelfieUrl, recordAttendance } from './service.ts';
+import { getMyAttendance, getSelfieUrl, recordAttendance, syncAttendance } from './service.ts';
+
+/** A worker taps a few times a day; this only stops runaway clients and scripts (plan §10). */
+const writeLimit = rateLimit({ name: 'attendance-write', limit: 30, windowMs: 60_000 });
+const syncLimit = rateLimit({ name: 'attendance-sync', limit: 10, windowMs: 60_000 });
 
 const eventRoute = (type: 'check-in' | 'check-out') =>
   createRoute({
@@ -25,7 +32,7 @@ const eventRoute = (type: 'check-in' | 'check-out') =>
       'up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same ' +
       '`clientId` returns the stored event with 200.',
     security: authSecurity,
-    middleware: [requireRole('worker')] as const,
+    middleware: [requireRole('worker'), writeLimit] as const,
     request: {
       headers: tenantHeadersSchema,
       body: {
@@ -42,12 +49,39 @@ const eventRoute = (type: 'check-in' | 'check-out') =>
         description: 'Already recorded (same clientId)',
         content: { 'application/json': { schema: attendanceEventSchema } },
       },
-      ...errorResponses(400, 401, 403, 404, 409, 422),
+      ...errorResponses(400, 401, 403, 404, 409, 422, 429),
     },
   });
 
 const checkInRoute = eventRoute('check-in');
 const checkOutRoute = eventRoute('check-out');
+
+const syncRoute = createRoute({
+  method: 'post',
+  path: '/sync',
+  tags: ['Attendance'],
+  summary: 'Send check-ins and check-outs saved offline',
+  description:
+    'Workers only. Up to 50 events, applied oldest first with the same rules as check-in/out. ' +
+    'Each gets a result: `created`, `duplicate` (already stored) or `rejected` (refused for good; ' +
+    'drop it). A 5xx means nothing is known: resend the batch, which is safe.',
+  security: authSecurity,
+  middleware: [requireRole('worker'), syncLimit] as const,
+  request: {
+    headers: tenantHeadersSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: attendanceSyncRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'One result per event',
+      content: { 'application/json': { schema: attendanceSyncResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403, 429),
+  },
+});
 
 const myAttendanceRoute = createRoute({
   method: 'get',
@@ -106,6 +140,9 @@ attendanceRoutes.openapi(checkOutRoute, async (c) => {
   );
   return created ? c.json(event, 201) : c.json(event, 200);
 });
+attendanceRoutes.openapi(syncRoute, async (c) =>
+  c.json(await syncAttendance(c.var.tenant, c.var.user.id, c.req.valid('json')), 200),
+);
 attendanceRoutes.openapi(selfieRoute, async (c) =>
   c.json(await getSelfieUrl(c.var.tenant, c.var.user.id, c.req.valid('param').id), 200),
 );
