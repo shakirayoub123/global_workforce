@@ -1,7 +1,7 @@
 'use client';
 
 import type { Member, Worker } from '@workforce/validators';
-import { KeyRound, MoreHorizontal, Search, UserPlus } from 'lucide-react';
+import { KeyRound, MoreHorizontal, Search, Upload, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -107,9 +107,14 @@ export function WorkersTable({
                 : `${shown.length} of ${workers.length}`}
             </p>
             {canManage && (
-              <Button onClick={() => router.push('/workers/new')}>
-                <UserPlus /> Add worker
-              </Button>
+              <>
+                <Button variant="outline" onClick={() => router.push('/workers/import')}>
+                  <Upload /> Import
+                </Button>
+                <Button onClick={() => router.push('/workers/new')}>
+                  <UserPlus /> Add worker
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -134,7 +139,7 @@ export function WorkersTable({
                     className="h-24 text-center text-muted-foreground"
                   >
                     {workers.length === 0
-                      ? 'No workers yet. Add your first one to get started.'
+                      ? 'No workers yet. Add one, or import from Excel.'
                       : `No one matches “${query.trim()}”.`}
                   </TableCell>
                 </TableRow>

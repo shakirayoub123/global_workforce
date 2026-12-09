@@ -4,6 +4,30 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-08 — Sprint S2, Step 4: Bulk worker import
+
+### D-100 New dependency: `xlsx` 0.20.3 (SheetJS CE, Apache-2.0)
+
+Plan §6.5 asks for Excel/CSV import; SheetJS CE is the standard library and covers `.xlsx`, `.xls` and `.csv` from one API. Installed from the vendor CDN tarball (`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`) — the project is no longer published on npm, so the CDN tag is the Apache-licensed, stable release. The parser runs in the browser; no file bytes ever reach our server.
+
+### D-101 `POST /api/v1/workers/import` — body is the parsed rows, not the file
+
+The client parses the upload, Zod-validates every row, and sends a JSON array of workers. The server re-validates with the same schema and creates each row on its own transaction. One row's failure (duplicate employee code, bad rate) never rolls back the rest; the response is `{ created: [{membershipId, name, employeeCode, pin}], failed: [{row, employeeCode, code, message}] }`. Capped at 500 rows per upload — a quiet backstop on accidental mass-imports; a 50-worker company (the S2 gate) sits comfortably inside it.
+
+### D-102 Server generates PINs when the row doesn't carry one
+
+The template `pin` column is optional. When absent, the server generates a 4-digit PIN that passes the same "not trivially guessable" rule as `newPinSchema` and returns it in the response. Admin prints the Sign-in details sheet (or clicks Copy all) and hands the slips out. Admin-supplied PINs are accepted but validated.
+
+### D-103 Loose header matching + client-side preview
+
+The parser matches columns case-insensitively with synonyms: `name`, `employeecode|employee code|code|empcode|empid|employee id`, `pin`, `phone|mobile|…`, `paytype|pay type|type`, `rate|salary|wage|…`. Rupees in the template convert to paise on the client (`rupeesToPaise`) so the API only ever sees the canonical minor-unit string. Invalid rows are rendered red with a single error message (first Zod issue) in the preview; admin can import the valid ones and fix the file for the rest. The preview shows the first 50 rows to keep the table scannable.
+
+### D-104 Web: a dedicated `/workers/import` page, with Import button on `/workers`
+
+The Workers page gets an `Upload` outline button next to Add worker (admins only). The import page walks admin through Idle → Preview → Submitting → Done. Done shows two summary tiles (created vs skipped), a Sign-in-details table with a Copy-all button that produces the whole list in one paste, and a Skipped table with per-row reasons. The empty-state copy on `/workers` now reads "No workers yet. Add one, or import from Excel." so the import path is visible from day one.
+
+---
+
 ## 2026-12-08 — Sprint S2, Step 3b: Project sites with a map-drawn geofence
 
 ### D-094 New dependency: `maplibre-gl` 5.9.0 (BSD-3-Clause)

@@ -712,6 +712,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workers/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk-create workers from a parsed Excel/CSV upload
+         * @description Admins only. Each row is tried on its own transaction; a failure (duplicate code, invalid rate) never rolls back the rest.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportWorkersRequest"];
+                };
+            };
+            responses: {
+                /** @description Per-row results */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportWorkersResponse"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workers/{id}": {
         parameters: {
             query?: never;
@@ -2435,6 +2517,36 @@ export interface components {
             rateMinor: string;
             emergencyContactName: string | null;
             emergencyContactPhone: string | null;
+        };
+        ImportWorkersResponse: {
+            created: components["schemas"]["ImportedWorker"][];
+            failed: components["schemas"]["ImportWorkerFailure"][];
+        };
+        ImportedWorker: {
+            /** Format: uuid */
+            membershipId: string;
+            name: string;
+            employeeCode: string;
+            pin: string;
+        };
+        ImportWorkerFailure: {
+            row: number;
+            name: string;
+            employeeCode: string;
+            code: string;
+            message: string;
+        };
+        ImportWorkersRequest: {
+            workers: components["schemas"]["ImportWorkerRow"][];
+        };
+        ImportWorkerRow: {
+            name: string;
+            employeeCode: string;
+            pin?: string;
+            phone?: string | null;
+            /** @enum {string} */
+            payType?: "daily" | "monthly";
+            rateMinor?: string;
         };
         UpdateWorkerProfileRequest: {
             phone?: string | null;

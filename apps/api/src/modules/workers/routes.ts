@@ -1,5 +1,7 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  importWorkersRequestSchema,
+  importWorkersResponseSchema,
   tenantHeadersSchema,
   updateWorkerProfileRequestSchema,
   workerIdParamsSchema,
@@ -11,6 +13,7 @@ import { errorResponses } from '../../lib/openapi.ts';
 import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
+import { importWorkers } from './import.ts';
 import { getWorker, listWorkers, updateWorkerProfile } from './service.ts';
 
 const listWorkersRoute = createRoute({
@@ -72,10 +75,38 @@ const updateWorkerProfileRoute = createRoute({
   },
 });
 
+const importWorkersRoute = createRoute({
+  method: 'post',
+  path: '/import',
+  tags: ['Workers'],
+  summary: 'Bulk-create workers from a parsed Excel/CSV upload',
+  description:
+    'Admins only. Each row is tried on its own transaction; a failure (duplicate code, invalid rate) never rolls back the rest.',
+  security: authSecurity,
+  middleware: [requireRole('admin')] as const,
+  request: {
+    headers: tenantHeadersSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: importWorkersRequestSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Per-row results',
+      content: { 'application/json': { schema: importWorkersResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403),
+  },
+});
+
 export const workersRoutes = createRouter<TenantEnv>();
 workersRoutes.use('*', requireAuth, requireTenant);
 workersRoutes.openapi(listWorkersRoute, async (c) =>
   c.json({ items: await listWorkers(c.var.tenant) }, 200),
+);
+workersRoutes.openapi(importWorkersRoute, async (c) =>
+  c.json(await importWorkers(c.var.tenant, c.req.valid('json')), 200),
 );
 workersRoutes.openapi(getWorkerRoute, async (c) =>
   c.json(await getWorker(c.var.tenant, c.req.valid('param').id), 200),

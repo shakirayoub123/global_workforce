@@ -136,3 +136,70 @@ export const updateWorkerProfileRequestSchema = z
   .meta({ id: 'UpdateWorkerProfileRequest' });
 
 export type UpdateWorkerProfileRequest = z.infer<typeof updateWorkerProfileRequestSchema>;
+
+/* ---------- Bulk import (plan §6.5: POST /workers/import) ---------- */
+
+/**
+ * One row of an uploaded worker import. The client parses the XLSX/CSV and
+ * sends a JSON array; the server validates the exact same schema again before
+ * writing anything.
+ */
+export const importWorkerRowSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    employeeCode: employeeCodeSchema,
+    /** Optional. If missing, the server generates a 4-digit PIN. */
+    pin: newPinSchema.optional(),
+    phone: z.string().trim().max(32).nullable().optional(),
+    payType: workerPayTypeSchema.optional(),
+    /** Minor units (paise), as a decimal string — same as the profile schema. */
+    rateMinor: z.string().regex(/^\d+$/, 'Rate must be a whole number of paise').optional(),
+  })
+  .meta({ id: 'ImportWorkerRow' });
+
+export type ImportWorkerRow = z.infer<typeof importWorkerRowSchema>;
+
+export const importWorkersRequestSchema = z
+  .object({
+    /** The rows the admin confirmed in the preview. At least one, at most 500. */
+    workers: z.array(importWorkerRowSchema).min(1).max(500),
+  })
+  .meta({ id: 'ImportWorkersRequest' });
+
+export type ImportWorkersRequest = z.infer<typeof importWorkersRequestSchema>;
+
+/** One created worker with the PIN the admin needs to hand over. */
+export const importedWorkerSchema = z
+  .object({
+    membershipId: z.uuid(),
+    name: z.string(),
+    employeeCode: z.string(),
+    /** The PIN as created — either what the admin supplied, or the server's generated one. */
+    pin: z.string(),
+  })
+  .meta({ id: 'ImportedWorker' });
+
+export type ImportedWorker = z.infer<typeof importedWorkerSchema>;
+
+/** One row that couldn't be created, with the reason. */
+export const importFailureSchema = z
+  .object({
+    /** 0-based index in the submitted `workers` array. */
+    row: z.number().int().min(0),
+    name: z.string(),
+    employeeCode: z.string(),
+    code: z.string(),
+    message: z.string(),
+  })
+  .meta({ id: 'ImportWorkerFailure' });
+
+export type ImportWorkerFailure = z.infer<typeof importFailureSchema>;
+
+export const importWorkersResponseSchema = z
+  .object({
+    created: z.array(importedWorkerSchema),
+    failed: z.array(importFailureSchema),
+  })
+  .meta({ id: 'ImportWorkersResponse' });
+
+export type ImportWorkersResponse = z.infer<typeof importWorkersResponseSchema>;
