@@ -1166,6 +1166,213 @@
           "location"
         ]
       },
+      "AttendanceLive": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "in": {
+                "type": "integer"
+              },
+              "out": {
+                "type": "integer"
+              },
+              "notIn": {
+                "type": "integer"
+              },
+              "outsideFence": {
+                "type": "integer"
+              },
+              "needsReview": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "in",
+              "out",
+              "notIn",
+              "outsideFence",
+              "needsReview"
+            ]
+          },
+          "workers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveWorker"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "timezone",
+          "generatedAt",
+          "counts",
+          "workers"
+        ]
+      },
+      "LiveWorker": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "employeeCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out",
+              "not_in"
+            ]
+          },
+          "projectName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "siteName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "firstCheckInAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "workedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceEvent"
+            }
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceRefusal"
+            }
+          },
+          "outsideFence": {
+            "type": "boolean"
+          },
+          "needsReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name",
+          "employeeCode",
+          "status",
+          "projectName",
+          "siteName",
+          "since",
+          "firstCheckInAt",
+          "workedMinutes",
+          "events",
+          "refusals",
+          "outsideFence",
+          "needsReview"
+        ]
+      },
+      "AttendanceRefusal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "check_in",
+              "check_out"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "siteName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "distanceM": {
+            "type": "integer"
+          },
+          "allowedM": {
+            "type": "integer"
+          },
+          "accuracyM": {
+            "type": "number"
+          },
+          "isMocked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "projectId",
+          "projectName",
+          "siteName",
+          "capturedAt",
+          "distanceM",
+          "allowedM",
+          "accuracyM",
+          "isMocked"
+        ]
+      },
       "MyAttendance": {
         "type": "object",
         "properties": {
@@ -3551,7 +3758,7 @@
           "Attendance"
         ],
         "summary": "Check in at a site",
-        "description": "Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.",
+        "description": "Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, logged for the live board but not stored as attendance. A retry with the same `clientId` returns the stored event with 200.",
         "security": [
           {
             "cookieAuth": []
@@ -3693,7 +3900,7 @@
           "Attendance"
         ],
         "summary": "Check out",
-        "description": "Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.",
+        "description": "Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, logged for the live board but not stored as attendance. A retry with the same `clientId` returns the stored event with 200.",
         "security": [
           {
             "cookieAuth": []
@@ -4013,6 +4220,97 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attendance/live": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Live board: every worker's attendance today",
+        "description": "Admins and managers. Each active worker with status (in, out, not in), today's events, review flags (mocked location, accuracy worse than 100 m) and refused outside-fence attempts. Optional `projectId` narrows it to workers assigned to that project or seen there today.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "projectId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Company to act in (from GET /api/v1/me)"
+            },
+            "required": true,
+            "description": "Company to act in (from GET /api/v1/me)",
+            "name": "x-company-id",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live board",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceLive"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code VALIDATION_ERROR for schema failures)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
             "content": {
               "application/json": {
                 "schema": {

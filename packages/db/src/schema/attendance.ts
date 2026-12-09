@@ -58,3 +58,41 @@ export const attendanceEvents = pgTable(
     tenantPolicy(t.companyId),
   ],
 );
+
+/**
+ * Check-ins and check-outs refused because the worker was outside every site fence
+ * (plan §6.3: the live board shows who is outside). Kept apart from `attendance_events`
+ * so they never count as attendance. Append-only like events (no UPDATE grant).
+ */
+export const attendanceRefusals = pgTable(
+  'attendance_refusals',
+  {
+    id: id(),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id),
+    /** The nearest site, which `distanceM` is measured to. */
+    siteId: uuid().references(() => projectSites.id),
+    /** The device's idempotency key: a resend of the same refused event is stored once. */
+    clientId: uuid().notNull(),
+    type: attendanceEventType().notNull(),
+    capturedAt: timestamp({ withTimezone: true }).notNull(),
+    location: geography({ type: 'Point' }).notNull(),
+    accuracyM: real().notNull(),
+    isMocked: boolean().notNull().default(false),
+    distanceM: integer().notNull(),
+    allowedM: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('attendance_refusals_company_client_key').on(t.companyId, t.clientId),
+    index('attendance_refusals_company_time_idx').on(t.companyId, t.capturedAt),
+    tenantPolicy(t.companyId),
+  ],
+);

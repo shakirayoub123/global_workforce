@@ -142,3 +142,81 @@ export const myAttendanceResponseSchema = z
   .meta({ id: 'MyAttendance' });
 
 export type MyAttendanceResponse = z.infer<typeof myAttendanceResponseSchema>;
+
+/* ---------- Live board for managers (plan §6.3: GET /attendance/live) ---------- */
+
+/** A check-in or check-out the server refused because the worker was outside every fence. */
+export const attendanceRefusalSchema = z
+  .object({
+    id: z.uuid(),
+    type: attendanceEventTypeSchema,
+    projectId: z.uuid(),
+    projectName: z.string(),
+    /** The nearest site, which the distance is measured to. */
+    siteName: z.string().nullable(),
+    capturedAt: z.iso.datetime(),
+    distanceM: z.number().int(),
+    /** Slack the worker had: 50 m + GPS accuracy (capped). */
+    allowedM: z.number().int(),
+    accuracyM: z.number(),
+    isMocked: z.boolean(),
+  })
+  .meta({ id: 'AttendanceRefusal' });
+
+export type AttendanceRefusal = z.infer<typeof attendanceRefusalSchema>;
+
+/** `in`: checked in now. `out`: checked in today, now checked out. `not_in`: no check-in today. */
+export const liveStatusSchema = z.enum(['in', 'out', 'not_in']);
+export type LiveStatus = z.infer<typeof liveStatusSchema>;
+
+export const liveWorkerSchema = z
+  .object({
+    /** Membership id (as in `/workers/{id}`). */
+    id: z.uuid(),
+    userId: z.uuid(),
+    name: z.string(),
+    employeeCode: z.string().nullable(),
+    status: liveStatusSchema,
+    /** Where they are checked in (status `in`) or last checked out (status `out`). */
+    projectName: z.string().nullable(),
+    siteName: z.string().nullable(),
+    /** Time of the last event today. */
+    since: z.iso.datetime().nullable(),
+    /** First check-in today. Lateness against a shift comes with S4. */
+    firstCheckInAt: z.iso.datetime().nullable(),
+    workedMinutes: z.number().int().min(0),
+    /** Today's events, oldest first. */
+    events: z.array(attendanceEventSchema),
+    /** Refused outside-fence attempts today, newest first. */
+    refusals: z.array(attendanceRefusalSchema),
+    /** The newest refusal came after their last accepted event: they may be stuck outside. */
+    outsideFence: z.boolean(),
+    /** At least one event today is flagged (mocked location or accuracy worse than 100 m). */
+    needsReview: z.boolean(),
+  })
+  .meta({ id: 'LiveWorker' });
+
+export type LiveWorker = z.infer<typeof liveWorkerSchema>;
+
+export const attendanceLiveQuerySchema = z.object({
+  /** Only workers assigned to this project or with events at it today. */
+  projectId: z.uuid().optional(),
+});
+
+export const attendanceLiveResponseSchema = z
+  .object({
+    today: z.iso.date(),
+    timezone: z.string(),
+    generatedAt: z.iso.datetime(),
+    counts: z.object({
+      in: z.number().int(),
+      out: z.number().int(),
+      notIn: z.number().int(),
+      outsideFence: z.number().int(),
+      needsReview: z.number().int(),
+    }),
+    workers: z.array(liveWorkerSchema),
+  })
+  .meta({ id: 'AttendanceLive' });
+
+export type AttendanceLiveResponse = z.infer<typeof attendanceLiveResponseSchema>;

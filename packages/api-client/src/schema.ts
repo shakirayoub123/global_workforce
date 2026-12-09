@@ -1455,7 +1455,7 @@ export interface paths {
         put?: never;
         /**
          * Check in at a site
-         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.
+         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, logged for the live board but not stored as attendance. A retry with the same `clientId` returns the stored event with 200.
          */
         post: {
             parameters: {
@@ -1582,7 +1582,7 @@ export interface paths {
         put?: never;
         /**
          * Check out
-         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.
+         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, logged for the live board but not stored as attendance. A retry with the same `clientId` returns the stored event with 200.
          */
         post: {
             parameters: {
@@ -1853,6 +1853,86 @@ export interface paths {
                 };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live board: every worker's attendance today
+         * @description Admins and managers. Each active worker with status (in, out, not in), today's events, review flags (mocked location, accuracy worse than 100 m) and refused outside-fence attempts. Optional `projectId` narrows it to workers assigned to that project or seen there today.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    projectId?: string;
+                };
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Live board */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceLive"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3655,6 +3735,58 @@ export interface components {
             capturedAt: string;
             location: components["schemas"]["AttendanceLocation"];
             selfieKey?: string;
+        };
+        AttendanceLive: {
+            /** Format: date */
+            today: string;
+            timezone: string;
+            /** Format: date-time */
+            generatedAt: string;
+            counts: {
+                in: number;
+                out: number;
+                notIn: number;
+                outsideFence: number;
+                needsReview: number;
+            };
+            workers: components["schemas"]["LiveWorker"][];
+        };
+        LiveWorker: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            employeeCode: string | null;
+            /** @enum {string} */
+            status: "in" | "out" | "not_in";
+            projectName: string | null;
+            siteName: string | null;
+            /** Format: date-time */
+            since: string | null;
+            /** Format: date-time */
+            firstCheckInAt: string | null;
+            workedMinutes: number;
+            events: components["schemas"]["AttendanceEvent"][];
+            refusals: components["schemas"]["AttendanceRefusal"][];
+            outsideFence: boolean;
+            needsReview: boolean;
+        };
+        AttendanceRefusal: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "check_in" | "check_out";
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            siteName: string | null;
+            /** Format: date-time */
+            capturedAt: string;
+            distanceM: number;
+            allowedM: number;
+            accuracyM: number;
+            isMocked: boolean;
         };
         MyAttendance: {
             /** Format: date */

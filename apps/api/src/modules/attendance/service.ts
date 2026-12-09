@@ -2,7 +2,10 @@ import {
   and,
   asc,
   attendanceEvents,
+  attendanceRefusals,
   companies,
+  memberships,
+  users,
   desc,
   eq,
   inArray,
@@ -23,6 +26,9 @@ import {
   selfieContentTypeSchema,
   type AttendanceEvent,
   type AttendanceEventType,
+  type AttendanceLiveResponse,
+  type AttendanceRefusal,
+  type LiveWorker,
   type AttendanceProject,
   type AttendanceRequest,
   type AttendanceSyncRequest,
@@ -148,7 +154,8 @@ const onLocalDay = (userId: string, day: string, timezone: string) =>
  * within the offline window; a retry of the same `clientId` returns the first result;
  * the project is an active GPS project the worker is assigned to; the worker's state
  * that day allows this event; and the location is inside a site fence, measured with
- * PostGIS. Events outside the fence are refused and not stored.
+ * PostGIS. Events outside the fence are refused: not stored as attendance, but logged in
+ * `attendance_refusals` for the live board.
  */
 export async function recordAttendance(
   tenant: Tenant,
@@ -175,7 +182,7 @@ export async function recordAttendance(
 
   if (request.selfieKey) await checkSelfie(tenant.companyId, userId, request.selfieKey);
 
-  return withTenant(db, tenant.companyId, async (tx) => {
+  const outcome = await withTenant(db, tenant.companyId, async (tx) => {
     const replay = await findReplay(tx, request.clientId, userId, type);
     if (replay) return { event: replay, created: false };
 
@@ -271,12 +278,9 @@ export async function recordAttendance(
     const distanceM = Math.round(Number(nearest.distanceM));
     const allowedM = allowedDistanceM(request.location.accuracy);
     if (distanceM > allowedM) {
-      throw new ApiError(
-        422,
-        'OUTSIDE_GEOFENCE',
-        `You are ${formatDistance(distanceM)} from ${nearest.name}`,
-        { distanceM, allowedM, siteId: nearest.id, siteName: nearest.name },
-      );
+      // Not thrown here: throwing would roll back the transaction, and the refusal
+      // is stored (below, after it) for the managers' live board.
+      return { refused: { projectId: project.id, site: nearest, distanceM, allowedM } };
     }
 
     let id: string;
@@ -311,6 +315,39 @@ export async function recordAttendance(
     const [row] = await selectEvents(tx).where(eq(attendanceEvents.id, id));
     return { event: toEvent(row!), created: true };
   });
+
+  if ('refused' in outcome && outcome.refused) {
+    const { projectId, site, distanceM, allowedM } = outcome.refused;
+    await withTenant(
+      db,
+      tenant.companyId,
+      (tx) =>
+        tx
+          .insert(attendanceRefusals)
+          .values({
+            companyId: tenant.companyId,
+            userId,
+            projectId,
+            siteId: site.id,
+            clientId: request.clientId,
+            type,
+            capturedAt,
+            location: pointEwkt([request.location.lng, request.location.lat]),
+            accuracyM: request.location.accuracy,
+            isMocked: request.location.isMocked,
+            distanceM,
+            allowedM,
+          })
+          .onConflictDoNothing(), // a resend of the same refused event is stored once
+    );
+    throw new ApiError(
+      422,
+      'OUTSIDE_GEOFENCE',
+      `You are ${formatDistance(distanceM)} from ${site.name}`,
+      { distanceM, allowedM, siteId: site.id, siteName: site.name },
+    );
+  }
+  return outcome;
 }
 
 /**
@@ -437,6 +474,139 @@ export function workedMinutes(
   }
   if (openedAt !== null) total += now.getTime() - openedAt;
   return Math.max(0, Math.floor(total / 60_000));
+}
+
+/** Rows captured on a local calendar day, for any user. */
+const capturedOnDay = (
+  column: typeof attendanceEvents.capturedAt | typeof attendanceRefusals.capturedAt,
+  day: string,
+  timezone: string,
+) => sql`(${column} at time zone ${timezone})::date = ${day}::date`;
+
+/**
+ * The managers' live board (plan §6.3): every active worker with today's status, events,
+ * review flags and refused outside-fence attempts. Lateness needs shifts (S4).
+ */
+export async function getLiveBoard(
+  tenant: Tenant,
+  query: { projectId?: string },
+): Promise<AttendanceLiveResponse> {
+  return withTenant(db, tenant.companyId, async (tx) => {
+    const timezone = await companyTimezone(tx, tenant.companyId);
+    const now = new Date();
+    const today = localDate(now, timezone);
+
+    const workerRows = await tx
+      .select({
+        id: memberships.id,
+        userId: memberships.userId,
+        name: users.name,
+        employeeCode: memberships.employeeCode,
+      })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(
+        and(
+          eq(memberships.role, 'worker'),
+          eq(memberships.status, 'active'),
+          isNull(memberships.deletedAt),
+        ),
+      )
+      .orderBy(asc(users.name));
+
+    const events = (
+      await selectEvents(tx)
+        .where(capturedOnDay(attendanceEvents.capturedAt, today, timezone))
+        .orderBy(asc(attendanceEvents.capturedAt))
+    ).map((row) => ({ userId: row.userId, event: toEvent(row) }));
+
+    const refusalRows = await tx
+      .select({
+        id: attendanceRefusals.id,
+        userId: attendanceRefusals.userId,
+        type: attendanceRefusals.type,
+        projectId: attendanceRefusals.projectId,
+        projectName: projects.name,
+        siteName: projectSites.name,
+        capturedAt: attendanceRefusals.capturedAt,
+        distanceM: attendanceRefusals.distanceM,
+        allowedM: attendanceRefusals.allowedM,
+        accuracyM: attendanceRefusals.accuracyM,
+        isMocked: attendanceRefusals.isMocked,
+      })
+      .from(attendanceRefusals)
+      .leftJoin(projects, eq(projects.id, attendanceRefusals.projectId))
+      .leftJoin(projectSites, eq(projectSites.id, attendanceRefusals.siteId))
+      .where(capturedOnDay(attendanceRefusals.capturedAt, today, timezone))
+      .orderBy(desc(attendanceRefusals.capturedAt));
+
+    // Project filter: assigned to it, or anything at it today.
+    let include: Set<string> | null = null;
+    if (query.projectId) {
+      const assigned = await tx
+        .select({ membershipId: projectMembers.membershipId })
+        .from(projectMembers)
+        .where(
+          and(eq(projectMembers.projectId, query.projectId), isNull(projectMembers.deletedAt)),
+        );
+      const memberIds = new Set(assigned.map((a) => a.membershipId));
+      include = new Set(workerRows.filter((w) => memberIds.has(w.id)).map((w) => w.userId));
+      for (const e of events) if (e.event.projectId === query.projectId) include.add(e.userId);
+      for (const r of refusalRows) if (r.projectId === query.projectId) include.add(r.userId);
+    }
+
+    const workers: LiveWorker[] = workerRows
+      .filter((w) => !include || include.has(w.userId))
+      .map((w) => {
+        const mine = events.filter((e) => e.userId === w.userId).map((e) => e.event);
+        const refusals: AttendanceRefusal[] = refusalRows
+          .filter((r) => r.userId === w.userId)
+          .map((r) => ({
+            id: r.id,
+            type: r.type,
+            projectId: r.projectId,
+            projectName: r.projectName ?? '',
+            siteName: r.siteName,
+            capturedAt: r.capturedAt.toISOString(),
+            distanceM: r.distanceM,
+            allowedM: r.allowedM,
+            accuracyM: r.accuracyM,
+            isMocked: r.isMocked,
+          }));
+        const last = mine.at(-1);
+        const lastRefusal = refusals[0];
+        return {
+          id: w.id,
+          userId: w.userId,
+          name: w.name,
+          employeeCode: w.employeeCode,
+          status: !last ? 'not_in' : last.type === 'check_in' ? 'in' : 'out',
+          projectName: last?.projectName ?? null,
+          siteName: last?.siteName ?? null,
+          since: last?.capturedAt ?? null,
+          firstCheckInAt: mine.find((e) => e.type === 'check_in')?.capturedAt ?? null,
+          workedMinutes: workedMinutes(mine, now),
+          events: mine,
+          refusals,
+          outsideFence: !!lastRefusal && (!last || lastRefusal.capturedAt > last.capturedAt),
+          needsReview: mine.some((e) => e.needsReview),
+        };
+      });
+
+    return {
+      today,
+      timezone,
+      generatedAt: now.toISOString(),
+      counts: {
+        in: workers.filter((w) => w.status === 'in').length,
+        out: workers.filter((w) => w.status === 'out').length,
+        notIn: workers.filter((w) => w.status === 'not_in').length,
+        outsideFence: workers.filter((w) => w.outsideFence).length,
+        needsReview: workers.filter((w) => w.needsReview).length,
+      },
+      workers,
+    };
+  });
 }
 
 /** The worker's screen: today's events and state, plus where they can check in. */

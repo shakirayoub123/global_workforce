@@ -2,6 +2,8 @@ import { createRoute } from '@hono/zod-openapi';
 import {
   attendanceEventIdParamsSchema,
   attendanceEventSchema,
+  attendanceLiveQuerySchema,
+  attendanceLiveResponseSchema,
   attendanceRequestSchema,
   attendanceSyncRequestSchema,
   attendanceSyncResponseSchema,
@@ -15,7 +17,13 @@ import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { rateLimit } from '../../middleware/rate-limit.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
-import { getMyAttendance, getSelfieUrl, recordAttendance, syncAttendance } from './service.ts';
+import {
+  getLiveBoard,
+  getMyAttendance,
+  getSelfieUrl,
+  recordAttendance,
+  syncAttendance,
+} from './service.ts';
 
 /** A worker taps a few times a day; this only stops runaway clients and scripts (plan §10). */
 const writeLimit = rateLimit({ name: 'attendance-write', limit: 30, windowMs: 60_000 });
@@ -29,7 +37,8 @@ const eventRoute = (type: 'check-in' | 'check-out') =>
     summary: type === 'check-in' ? 'Check in at a site' : 'Check out',
     description:
       'Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, ' +
-      'up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same ' +
+      'up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, logged for the live board but not ' +
+      'stored as attendance. A retry with the same ' +
       '`clientId` returns the stored event with 200.',
     security: authSecurity,
     middleware: [requireRole('worker'), writeLimit] as const,
@@ -102,6 +111,27 @@ const myAttendanceRoute = createRoute({
   },
 });
 
+const liveRoute = createRoute({
+  method: 'get',
+  path: '/live',
+  tags: ['Attendance'],
+  summary: "Live board: every worker's attendance today",
+  description:
+    "Admins and managers. Each active worker with status (in, out, not in), today's events, " +
+    'review flags (mocked location, accuracy worse than 100 m) and refused outside-fence attempts. ' +
+    'Optional `projectId` narrows it to workers assigned to that project or seen there today.',
+  security: authSecurity,
+  middleware: [requireRole('admin', 'manager')] as const,
+  request: { headers: tenantHeadersSchema, query: attendanceLiveQuerySchema },
+  responses: {
+    200: {
+      description: 'Live board',
+      content: { 'application/json': { schema: attendanceLiveResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403),
+  },
+});
+
 const selfieRoute = createRoute({
   method: 'get',
   path: '/events/{id}/selfie',
@@ -145,6 +175,9 @@ attendanceRoutes.openapi(syncRoute, async (c) =>
 );
 attendanceRoutes.openapi(selfieRoute, async (c) =>
   c.json(await getSelfieUrl(c.var.tenant, c.var.user.id, c.req.valid('param').id), 200),
+);
+attendanceRoutes.openapi(liveRoute, async (c) =>
+  c.json(await getLiveBoard(c.var.tenant, c.req.valid('query')), 200),
 );
 attendanceRoutes.openapi(myAttendanceRoute, async (c) =>
   c.json(await getMyAttendance(c.var.tenant, c.var.user.id), 200),

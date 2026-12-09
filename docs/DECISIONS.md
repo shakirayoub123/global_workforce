@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S3, Step 4: Live board for managers
+
+### D-129 Refused outside-fence attempts are logged in `attendance_refusals`
+
+The plan's live board shows who is "outside fence", but D-115 refuses such events and stores nothing. They now go to a separate append-only table (`attendance_refusals`: who, project, nearest site, time, point, accuracy, distance, allowed slack; `UPDATE` revoked like `attendance_events`). It is kept apart so a refusal can never count as attendance or affect check-in state. The worker still gets 422 `OUTSIDE_GEOFENCE`. The refusal is written in its own transaction after the check, because throwing inside the check's transaction would roll it back. `(company_id, client_id)` is unique, so an offline resend of the same refused event is stored once. Only fence refusals are logged; other refusals (wrong state, too old) are the worker's own screen's business.
+
+### D-130 `GET /attendance/live`: computed on request, for admins and managers
+
+Every active worker in the company with today's status (`in`, `out`, `not_in`), project and site, first check-in, last event, worked minutes, today's events and refusals, and two flags. `outsideFence` means the newest refusal came after the last accepted event, so the worker may be stuck outside now. `needsReview` means at least one event today is mocked or has accuracy worse than 100 m. It also returns counts for the tiles. An optional `projectId` narrows the board to workers assigned to that project or seen there today. Managers see every worker, as on the workers list; per-manager scoping can come with S4's approvals. One query per table over today's rows, so there's no cache. The web page refreshes every 30 s with `router.refresh()`. If companies grow past a few hundred workers, this becomes server-sent events or paging.
+
+### D-131 "Late" waits for shifts (S4)
+
+Lateness needs a shift start, and shifts are S4 in the plan. Until then the board shows each worker's first check-in time; S4 adds `late` to `LiveWorker` from the shift.
+
+### D-132 Web: `/attendance` is the managers' board
+
+The sidebar's Attendance item now links to `/attendance` for admins and managers. Workers are sent to `/worker`, where they check in. Clicking a tile filters the table. Clicking a row opens that worker's timeline: events with distance, accuracy, "Fake GPS", "Low accuracy" and "Sent later" (received more than 5 min after capture, i.e. from the offline queue), plus refused attempts. "Photo" fetches the 5-minute selfie link (D-123) and shows it in a dialog, using a plain `<img>` because `next/image` would try to cache a short-lived signed URL.
+
+---
+
 ## 2026-12-09 — Sprint S3, Step 3: Offline sync and rate limits
 
 ### D-125 `POST /attendance/sync`: a batch, each event judged on its own

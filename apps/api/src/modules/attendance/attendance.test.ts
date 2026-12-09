@@ -1,5 +1,6 @@
 import {
   attendanceEvents,
+  attendanceRefusals,
   companies,
   eq,
   inArray,
@@ -13,6 +14,7 @@ import {
 } from '@workforce/db';
 import {
   attendanceEventSchema,
+  attendanceLiveResponseSchema,
   attendanceSyncResponseSchema,
   createCompanyResponseSchema,
   createUploadResponseSchema,
@@ -181,6 +183,7 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
         .from(memberships)
         .where(eq(memberships.companyId, companyId));
       await db.delete(attendanceEvents).where(eq(attendanceEvents.companyId, companyId));
+      await db.delete(attendanceRefusals).where(eq(attendanceRefusals.companyId, companyId));
       await db.delete(projectMembers).where(eq(projectMembers.companyId, companyId));
       await db.delete(projectSites).where(eq(projectSites.companyId, companyId));
       await db.delete(projects).where(eq(projects.companyId, companyId));
@@ -222,7 +225,7 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
     expect(await errorCode(other)).toBe('NOT_ASSIGNED');
   });
 
-  it('refuses a check-in outside the fence and stores nothing', async () => {
+  it('refuses a check-in outside the fence: no attendance, one refusal logged', async () => {
     const res = await post(workerAuth, '/attendance/check-in', event(gpsProjectId, FAR));
     expect(res.status).toBe(422);
     const body = errorResponseSchema.parse(await res.json());
@@ -235,6 +238,12 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
       .from(attendanceEvents)
       .where(eq(attendanceEvents.companyId, companyId));
     expect(stored).toHaveLength(0);
+    const refused = await db
+      .select()
+      .from(attendanceRefusals)
+      .where(eq(attendanceRefusals.companyId, companyId));
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ userId: workerUserId, type: 'check_in', allowedM: 58 });
   });
 
   it('refuses capture times outside the offline window', async () => {
@@ -415,5 +424,39 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
       ...event(gpsProjectId, CENTER),
     }));
     expect((await post(workerAuth, '/attendance/sync', { events: many })).status).toBe(400);
+  });
+
+  it('shows managers the live board, with flags and refusals', async () => {
+    expect((await call(workerAuth, '/attendance/live')).status).toBe(403);
+
+    const res = await call(adminAuth, '/attendance/live');
+    expect(res.status).toBe(200);
+    const board = attendanceLiveResponseSchema.parse(await res.json());
+    expect(board.timezone).toBe('Asia/Kolkata');
+    expect(board.workers).toHaveLength(1);
+    const arun = board.workers[0]!;
+    expect(arun).toMatchObject({
+      name: 'Arun Worker',
+      employeeCode: employeeCode.toUpperCase(),
+      status: 'in', // the sync test's last event was a check-in
+      projectName: 'Tower A',
+      siteName: 'Main gate',
+      needsReview: true, // the 150 m accuracy check-in
+      outsideFence: false, // checked in after the last refusal
+    });
+    // The FAR check-in and the sync's outside event; the resent one is stored once.
+    expect(arun.refusals).toHaveLength(2);
+    expect(arun.refusals[0]!.siteName).toBe('Main gate');
+    expect(arun.events.length).toBeGreaterThanOrEqual(6);
+    expect(board.counts).toMatchObject({ in: 1, out: 0, notIn: 0, needsReview: 1 });
+
+    const onProject = attendanceLiveResponseSchema.parse(
+      await (await call(adminAuth, `/attendance/live?projectId=${gpsProjectId}`)).json(),
+    );
+    expect(onProject.workers.map((w) => w.name)).toEqual(['Arun Worker']);
+    const elsewhere = attendanceLiveResponseSchema.parse(
+      await (await call(adminAuth, `/attendance/live?projectId=${unassignedProjectId}`)).json(),
+    );
+    expect(elsewhere.workers).toEqual([]);
   });
 });

@@ -78,6 +78,20 @@
       "when": 1796801637489,
       "tag": "0010_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796809857494,
+      "tag": "0011_attendance_refusals",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796809858760,
+      "tag": "0012_attendance_refusals_append_only",
+      "breakpoints": true
     }
   ]
 }

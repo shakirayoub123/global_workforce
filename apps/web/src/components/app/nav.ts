@@ -37,7 +37,8 @@ export const navGroups: NavGroup[] = [
     items: [
       { title: 'Projects', icon: FolderKanban, url: '/projects', roles: STAFF },
       { title: 'Workers', icon: Users, url: '/workers', roles: STAFF },
-      { title: 'Attendance', icon: CalendarCheck },
+      // Workers check in from their own home screen (/worker); this is the managers' board.
+      { title: 'Attendance', icon: CalendarCheck, url: '/attendance', roles: STAFF },
       { title: 'Leave', icon: CalendarDays },
     ],
   },
