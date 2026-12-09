@@ -21,6 +21,7 @@ import {
 import {
   GEOFENCE_TOLERANCE_M,
   LOW_ACCURACY_M,
+  minutesOfDay,
   OFFLINE_WINDOW_HOURS,
   SELFIE_MAX_BYTES,
   selfieContentTypeSchema,
@@ -42,6 +43,8 @@ import { ApiError, ErrorCode } from '../../lib/errors.ts';
 import { isSafeKey, storage } from '../../lib/storage.ts';
 import type { Tenant } from '../../lib/tenant.ts';
 import { pointEwkt, selectSites, toSite } from '../projects/sites/service.ts';
+import { dayTypeOf, localMinutes } from './days.ts';
+import { holidayDates, recomputeDayFor, workerCalendars } from './days-service.ts';
 import { uploadKeyPrefix } from '../uploads/service.ts';
 
 /** How long a selfie view link stays valid (plan §10: signed, expiring URLs). */
@@ -347,6 +350,10 @@ export async function recordAttendance(
       { distanceM, allowedM, siteId: site.id, siteName: site.name },
     );
   }
+  // An offline event for an earlier day changes a day that may already be computed.
+  if (outcome.created && Date.now() - capturedAt.getTime() > 60_000) {
+    await recomputeDayFor(tenant, userId, capturedAt);
+  }
   return outcome;
 }
 
@@ -555,10 +562,29 @@ export async function getLiveBoard(
       for (const r of refusalRows) if (r.projectId === query.projectId) include.add(r.userId);
     }
 
+    // Lateness: each worker's shift, today's weekly off and holiday (S4.2).
+    const calendars = new Map(
+      (await workerCalendars(tx, timezone)).map((c) => [c.userId, c.shift]),
+    );
+    const isHoliday = (await holidayDates(tx, today, today)).has(today);
+    const nowMinutes = localMinutes(now, timezone);
+
     const workers: LiveWorker[] = workerRows
       .filter((w) => !include || include.has(w.userId))
       .map((w) => {
         const mine = events.filter((e) => e.userId === w.userId).map((e) => e.event);
+        const shift = calendars.get(w.userId) ?? null;
+        const working = shift !== null && dayTypeOf(today, shift, isHoliday) === 'working';
+        const firstIn = mine.find((e) => e.type === 'check_in')?.capturedAt ?? null;
+        const lateMinutes =
+          working && firstIn
+            ? Math.max(0, localMinutes(new Date(firstIn), timezone) - minutesOfDay(shift.startTime))
+            : 0;
+        const overdue =
+          working &&
+          !firstIn &&
+          nowMinutes > minutesOfDay(shift.startTime) + shift.graceMinutes &&
+          nowMinutes < minutesOfDay(shift.endTime);
         const refusals: AttendanceRefusal[] = refusalRows
           .filter((r) => r.userId === w.userId)
           .map((r) => ({
@@ -584,7 +610,10 @@ export async function getLiveBoard(
           projectName: last?.projectName ?? null,
           siteName: last?.siteName ?? null,
           since: last?.capturedAt ?? null,
-          firstCheckInAt: mine.find((e) => e.type === 'check_in')?.capturedAt ?? null,
+          firstCheckInAt: firstIn,
+          lateMinutes,
+          late: working && lateMinutes > shift.graceMinutes,
+          overdue,
           workedMinutes: workedMinutes(mine, now),
           events: mine,
           refusals,
@@ -601,6 +630,7 @@ export async function getLiveBoard(
         in: workers.filter((w) => w.status === 'in').length,
         out: workers.filter((w) => w.status === 'out').length,
         notIn: workers.filter((w) => w.status === 'not_in').length,
+        late: workers.filter((w) => w.late || w.overdue).length,
         outsideFence: workers.filter((w) => w.outsideFence).length,
         needsReview: workers.filter((w) => w.needsReview).length,
       },

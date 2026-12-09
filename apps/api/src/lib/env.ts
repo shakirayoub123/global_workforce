@@ -34,6 +34,14 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
   S3_BUCKET: z.string().min(1).optional(),
+  /**
+   * Run the hourly attendance roll-up (attendance days for the last 3 days) inside this
+   * API process. Set `false` on all but one instance, or when a separate worker runs it.
+   */
+  ATTENDANCE_JOB: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

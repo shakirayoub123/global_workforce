@@ -1,6 +1,8 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
   attendanceEventIdParamsSchema,
+  attendanceDaysQuerySchema,
+  attendanceDaysResponseSchema,
   attendanceEventSchema,
   attendanceLiveQuerySchema,
   attendanceLiveResponseSchema,
@@ -17,6 +19,7 @@ import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { rateLimit } from '../../middleware/rate-limit.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
+import { getAttendanceDays } from './days-service.ts';
 import {
   getLiveBoard,
   getMyAttendance,
@@ -132,6 +135,26 @@ const liveRoute = createRoute({
   },
 });
 
+const daysRoute = createRoute({
+  method: 'get',
+  path: '/days',
+  tags: ['Attendance'],
+  summary: 'Attendance days: present, late, half day, absent …',
+  description:
+    'Finished days only (the range is cut at yesterday), at most 62 days per call. Workers get ' +
+    'their own; admins and managers everyone, or one worker with `workerId`. Days not computed ' +
+    'yet are computed on the spot.',
+  security: authSecurity,
+  request: { headers: tenantHeadersSchema, query: attendanceDaysQuerySchema },
+  responses: {
+    200: {
+      description: 'Days, by date',
+      content: { 'application/json': { schema: attendanceDaysResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 const selfieRoute = createRoute({
   method: 'get',
   path: '/events/{id}/selfie',
@@ -175,6 +198,9 @@ attendanceRoutes.openapi(syncRoute, async (c) =>
 );
 attendanceRoutes.openapi(selfieRoute, async (c) =>
   c.json(await getSelfieUrl(c.var.tenant, c.var.user.id, c.req.valid('param').id), 200),
+);
+attendanceRoutes.openapi(daysRoute, async (c) =>
+  c.json(await getAttendanceDays(c.var.tenant, c.var.user.id, c.req.valid('query')), 200),
 );
 attendanceRoutes.openapi(liveRoute, async (c) =>
   c.json(await getLiveBoard(c.var.tenant, c.req.valid('query')), 200),

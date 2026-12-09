@@ -1,5 +1,8 @@
 import type { AttendanceLiveResponse } from '@workforce/validators';
+import { CalendarDays } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
 import { redirect } from 'next/navigation';
 import { LiveBoard } from '@/components/attendance/live-board';
 import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
@@ -37,11 +40,19 @@ export default async function AttendancePage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Attendance</h1>
-        <p className="text-sm text-muted-foreground">
-          Who is on site today at {current.companyName}. Updates every 30 seconds.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Attendance</h1>
+          <p className="text-sm text-muted-foreground">
+            Who is on site today at {current.companyName}. Updates every 30 seconds.
+          </p>
+        </div>
+        <Link
+          href="/attendance/month"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          <CalendarDays className="size-4" /> By month
+        </Link>
       </div>
       <LiveBoard
         board={live.data as AttendanceLiveResponse}

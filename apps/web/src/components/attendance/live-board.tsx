@@ -6,7 +6,7 @@ import type {
   LiveStatus,
   LiveWorker,
 } from '@workforce/validators';
-import { Camera, ChevronDown, ChevronRight, MapPinOff, ShieldAlert } from 'lucide-react';
+import { Camera, ChevronDown, ChevronRight, Clock, MapPinOff, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
@@ -35,7 +35,7 @@ const REFRESH_MS = 30_000;
 /** Received this long after capture: it came from the phone's offline queue. */
 const SENT_LATER_MS = 5 * 60_000;
 
-type Filter = 'all' | LiveStatus | 'outside' | 'review';
+type Filter = 'all' | LiveStatus | 'late' | 'outside' | 'review';
 
 const STATUS: Record<LiveStatus, { label: string; className: string }> = {
   in: {
@@ -59,7 +59,9 @@ const matches = (w: LiveWorker, filter: Filter) =>
     ? w.outsideFence
     : filter === 'review'
       ? w.needsReview
-      : w.status === filter);
+      : filter === 'late'
+        ? w.late || w.overdue
+        : w.status === filter);
 
 /**
  * Managers' live board (plan §6.3): who is in, who isn't, who is stuck outside a fence,
@@ -109,6 +111,12 @@ export function LiveBoard({
     { key: 'out', label: 'Checked out', value: board.counts.out },
     { key: 'not_in', label: 'Not in yet', value: board.counts.notIn },
     {
+      key: 'late',
+      label: 'Late',
+      value: board.counts.late,
+      tone: board.counts.late ? 'text-orange-600 dark:text-orange-400' : undefined,
+    },
+    {
       key: 'outside',
       label: 'Outside fence',
       value: board.counts.outsideFence,
@@ -125,7 +133,7 @@ export function LiveBoard({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((t) => (
           <button
             key={t.key}
@@ -235,6 +243,16 @@ export function LiveBoard({
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
+                          {w.late && (
+                            <Badge className="gap-1 bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-400">
+                              <Clock className="size-3" /> Late {w.lateMinutes} min
+                            </Badge>
+                          )}
+                          {w.overdue && (
+                            <Badge className="gap-1 bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-400">
+                              <Clock className="size-3" /> Shift started
+                            </Badge>
+                          )}
                           {w.outsideFence && (
                             <Badge className="gap-1 bg-destructive/10 text-destructive">
                               <MapPinOff className="size-3" /> Outside fence

@@ -1181,6 +1181,126 @@
           "location"
         ]
       },
+      "AttendanceDays": {
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDay"
+            }
+          }
+        },
+        "required": [
+          "timezone",
+          "to",
+          "items"
+        ]
+      },
+      "AttendanceDay": {
+        "type": "object",
+        "properties": {
+          "workerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "dayType": {
+            "$ref": "#/components/schemas/DayType"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DayStatus"
+          },
+          "shiftName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstIn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastOut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "workedMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lateMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "overtimeMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missingCheckOut": {
+            "type": "boolean"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "workerId",
+          "userId",
+          "date",
+          "dayType",
+          "status",
+          "shiftName",
+          "firstIn",
+          "lastOut",
+          "workedMinutes",
+          "lateMinutes",
+          "overtimeMinutes",
+          "missingCheckOut",
+          "computedAt"
+        ]
+      },
+      "DayType": {
+        "type": "string",
+        "enum": [
+          "working",
+          "weekly_off",
+          "holiday"
+        ]
+      },
+      "DayStatus": {
+        "type": "string",
+        "enum": [
+          "present",
+          "late",
+          "half_day",
+          "absent",
+          "weekly_off",
+          "holiday",
+          "leave"
+        ]
+      },
       "AttendanceLive": {
         "type": "object",
         "properties": {
@@ -1207,6 +1327,9 @@
               "notIn": {
                 "type": "integer"
               },
+              "late": {
+                "type": "integer"
+              },
               "outsideFence": {
                 "type": "integer"
               },
@@ -1218,6 +1341,7 @@
               "in",
               "out",
               "notIn",
+              "late",
               "outsideFence",
               "needsReview"
             ]
@@ -1291,6 +1415,16 @@
             ],
             "format": "date-time"
           },
+          "lateMinutes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
           "workedMinutes": {
             "type": "integer",
             "minimum": 0
@@ -1324,6 +1458,9 @@
           "siteName",
           "since",
           "firstCheckInAt",
+          "lateMinutes",
+          "late",
+          "overdue",
           "workedMinutes",
           "events",
           "refusals",
@@ -4423,6 +4560,125 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignedUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code VALIDATION_ERROR for schema failures)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attendance/days": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Attendance days: present, late, half day, absent …",
+        "description": "Finished days only (the range is cut at yesterday), at most 62 days per call. Workers get their own; admins and managers everyone, or one worker with `workerId`. Days not computed yet are computed on the spot.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "workerId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Company to act in (from GET /api/v1/me)"
+            },
+            "required": true,
+            "description": "Company to act in (from GET /api/v1/me)",
+            "name": "x-company-id",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Days, by date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDays"
                 }
               }
             }

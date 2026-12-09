@@ -1879,6 +1879,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attendance days: present, late, half day, absent …
+         * @description Finished days only (the range is cut at yesterday), at most 62 days per call. Workers get their own; admins and managers everyone, or one worker with `workerId`. Days not computed yet are computed on the spot.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    workerId?: string;
+                };
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Days, by date */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceDays"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/live": {
         parameters: {
             query?: never;
@@ -4320,6 +4411,37 @@ export interface components {
             location: components["schemas"]["AttendanceLocation"];
             selfieKey?: string;
         };
+        AttendanceDays: {
+            timezone: string;
+            /** Format: date */
+            to: string;
+            items: components["schemas"]["AttendanceDay"][];
+        };
+        AttendanceDay: {
+            /** Format: uuid */
+            workerId: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: date */
+            date: string;
+            dayType: components["schemas"]["DayType"];
+            status: components["schemas"]["DayStatus"];
+            shiftName: string | null;
+            /** Format: date-time */
+            firstIn: string | null;
+            /** Format: date-time */
+            lastOut: string | null;
+            workedMinutes: number;
+            lateMinutes: number;
+            overtimeMinutes: number;
+            missingCheckOut: boolean;
+            /** Format: date-time */
+            computedAt: string;
+        };
+        /** @enum {string} */
+        DayType: "working" | "weekly_off" | "holiday";
+        /** @enum {string} */
+        DayStatus: "present" | "late" | "half_day" | "absent" | "weekly_off" | "holiday" | "leave";
         AttendanceLive: {
             /** Format: date */
             today: string;
@@ -4330,6 +4452,7 @@ export interface components {
                 in: number;
                 out: number;
                 notIn: number;
+                late: number;
                 outsideFence: number;
                 needsReview: number;
             };
@@ -4350,6 +4473,9 @@ export interface components {
             since: string | null;
             /** Format: date-time */
             firstCheckInAt: string | null;
+            lateMinutes: number;
+            late: boolean;
+            overdue: boolean;
             workedMinutes: number;
             events: components["schemas"]["AttendanceEvent"][];
             refusals: components["schemas"]["AttendanceRefusal"][];

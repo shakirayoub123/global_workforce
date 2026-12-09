@@ -143,6 +143,84 @@ export const myAttendanceResponseSchema = z
 
 export type MyAttendanceResponse = z.infer<typeof myAttendanceResponseSchema>;
 
+/* ---------- Attendance days (plan §5 attendance_days, §6.3 GET /attendance/days) ---------- */
+
+/**
+ * The day's result. `weekly_off` / `holiday`: no work expected and none done.
+ * `leave` comes with S4.4. Work on an off day or holiday is `present`, all of it overtime.
+ */
+export const dayStatusSchema = z
+  .enum(['present', 'late', 'half_day', 'absent', 'weekly_off', 'holiday', 'leave'])
+  .meta({ id: 'DayStatus' });
+export type DayStatus = z.infer<typeof dayStatusSchema>;
+
+export const DAY_STATUS_LABEL: Record<DayStatus, string> = {
+  present: 'Present',
+  late: 'Late',
+  half_day: 'Half day',
+  absent: 'Absent',
+  weekly_off: 'Weekly off',
+  holiday: 'Holiday',
+  leave: 'Leave',
+};
+
+/** What the calendar expected that day. */
+export const dayTypeSchema = z.enum(['working', 'weekly_off', 'holiday']).meta({ id: 'DayType' });
+export type DayType = z.infer<typeof dayTypeSchema>;
+
+export const attendanceDaySchema = z
+  .object({
+    /** Membership id of the worker. */
+    workerId: z.uuid(),
+    userId: z.uuid(),
+    date: z.iso.date(),
+    dayType: dayTypeSchema,
+    status: dayStatusSchema,
+    shiftName: z.string().nullable(),
+    firstIn: z.iso.datetime().nullable(),
+    lastOut: z.iso.datetime().nullable(),
+    workedMinutes: z.number().int().min(0),
+    /** Minutes after the shift start (0 when on time or no shift). */
+    lateMinutes: z.number().int().min(0),
+    /** Worked beyond the shift length; on an off day or holiday, everything worked. */
+    overtimeMinutes: z.number().int().min(0),
+    /** A check-in was never closed by a check-out; regularisation can fix it. */
+    missingCheckOut: z.boolean(),
+    computedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'AttendanceDay' });
+
+export type AttendanceDay = z.infer<typeof attendanceDaySchema>;
+
+/** Longest range one `GET /attendance/days` call covers. */
+export const DAYS_MAX_RANGE = 62;
+
+export const attendanceDaysQuerySchema = z
+  .object({
+    from: z.iso.date(),
+    to: z.iso.date(),
+    /** One worker (membership id). Workers always get only their own days. */
+    workerId: z.uuid().optional(),
+  })
+  .refine((v) => v.from <= v.to, { message: '`from` must not be after `to`', path: ['to'] })
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < DAYS_MAX_RANGE, {
+    message: `At most ${DAYS_MAX_RANGE} days at a time`,
+    path: ['to'],
+  });
+
+export type AttendanceDaysQuery = z.infer<typeof attendanceDaysQuerySchema>;
+
+export const attendanceDaysResponseSchema = z
+  .object({
+    timezone: z.string(),
+    /** Days are only final once over: the range is cut at yesterday. */
+    to: z.iso.date(),
+    items: z.array(attendanceDaySchema),
+  })
+  .meta({ id: 'AttendanceDays' });
+
+export type AttendanceDaysResponse = z.infer<typeof attendanceDaysResponseSchema>;
+
 /* ---------- Live board for managers (plan §6.3: GET /attendance/live) ---------- */
 
 /** A check-in or check-out the server refused because the worker was outside every fence. */
@@ -182,8 +260,14 @@ export const liveWorkerSchema = z
     siteName: z.string().nullable(),
     /** Time of the last event today. */
     since: z.iso.datetime().nullable(),
-    /** First check-in today. Lateness against a shift comes with S4. */
+    /** First check-in today. */
     firstCheckInAt: z.iso.datetime().nullable(),
+    /** First check-in this many minutes after their shift's start (0 if before it). */
+    lateMinutes: z.number().int().min(0),
+    /** Checked in after start + grace on a working day. */
+    late: z.boolean(),
+    /** Today is a working day for them, their shift has started (plus grace), and no check-in yet. */
+    overdue: z.boolean(),
     workedMinutes: z.number().int().min(0),
     /** Today's events, oldest first. */
     events: z.array(attendanceEventSchema),
@@ -212,6 +296,7 @@ export const attendanceLiveResponseSchema = z
       in: z.number().int(),
       out: z.number().int(),
       notIn: z.number().int(),
+      late: z.number().int(),
       outsideFence: z.number().int(),
       needsReview: z.number().int(),
     }),

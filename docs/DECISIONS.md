@@ -4,6 +4,42 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S4, Step 2: Attendance days
+
+### D-138 How a day is judged
+
+`modules/attendance/days.ts` is pure (no database) and unit-tested. For one worker and one local day:
+
+- **Day type:** `holiday` if the company calendar has it, else `weekly_off` if the worker's shift has that weekday off, else `working`.
+- **No check-in:** `absent` on a working day, otherwise `weekly_off` or `holiday`.
+- **Working day with a check-in:** `half_day` if worked under the shift's half-day mark (this wins over late), else `late` if the first check-in came more than grace minutes after the start, else `present`. `lateMinutes` counts from the shift start, not from the end of grace. Overtime is time worked beyond the shift's length.
+- **Work on an off day or holiday:** `present`, and all of it is overtime. Whether that pays extra is S7's overtime rules.
+- **A check-in never closed:** on a past day it counts up to the shift end (nothing if it came after the end) and sets `missingCheckOut`, so regularisation (S4.3) can fix it.
+- **Shift that applies:** the worker's own, else the company default.
+- **Days before a worker joined:** none are made. Only active workers get days.
+
+The plan's status list gains `weekly_off` and `holiday`, so every day has exactly one status; `leave` arrives with S4.4.
+
+### D-139 `attendance_days` is derived and recomputed, never edited
+
+One row per worker per past local day (unique company, user, date), upserted by `recomputeDays`. Today is not stored: its status isn't final until the day ends, and the live board covers it. Inputs that change a past day trigger a recompute:
+
+- **Offline event:** one for an earlier time recomputes that worker's day.
+- **Holiday:** adding or removing one recomputes that date for everyone.
+- **Nightly run:** recomputes each company's last 3 local days, which covers the 48 h offline window.
+
+Editing a shift does not rewrite days already computed: history keeps the shift it was computed with (the row stores `shift_id`). `GET /attendance/days` fills in days never computed before answering, so results never depend on the job having run.
+
+### D-140 The nightly run is an hourly timer in the API process, for now
+
+The plan puts roll-ups in a BullMQ worker on Valkey. Valkey isn't part of the local setup on Windows without Docker, and `apps/worker` can't import the API's TypeScript services: Node won't strip types inside `node_modules`, where workspace packages are linked. So `jobs/attendance-days.ts` runs `runDailyAttendance()` 30 s after start and then every hour. Each run is idempotent and cheap (3 days per company), and whichever hour a company's midnight falls in, its yesterday is final within the hour. `ATTENDANCE_JOB=false` turns it off on extra API instances. It moves to `apps/worker` and BullMQ together with the first job that needs a queue (payslip PDFs, S8). No new dependency.
+
+### D-141 `GET /attendance/days` and the month view
+
+Query: `from`, `to` (at most 62 days, cut at yesterday) and an optional `workerId`. Workers always get only their own days; admins and managers get everyone's or one worker's. The response says which `to` it used. The live board now shows Late (minutes after start, when past grace) and "Shift started" for workers with no check-in after start + grace on a working day, plus a Late tile. The web adds `/attendance/month`: a server-rendered grid of workers × days with coloured status letters, per-day details on hover, a ring on days with no check-out, and totals (P, L, ½, A, overtime hours). A worker's own month view comes with regularisation (S4.3), where they ask for fixes from it.
+
+---
+
 ## 2026-12-09 — Sprint S4, Step 1: Shifts and holidays
 
 ### D-133 S4 in four steps

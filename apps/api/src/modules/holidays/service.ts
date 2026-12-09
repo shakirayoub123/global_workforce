@@ -14,6 +14,7 @@ import type { CreateHolidayRequest, Holiday, HolidayListResponse } from '@workfo
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
 import type { Tenant } from '../../lib/tenant.ts';
+import { recomputeDays } from '../attendance/days-service.ts';
 
 const holidayColumns = {
   id: holidays.id,
@@ -67,6 +68,8 @@ export async function createHoliday(tenant: Tenant, input: CreateHolidayRequest)
         .insert(holidays)
         .values({ companyId: tenant.companyId, date: input.date, name: input.name })
         .returning(holidayColumns);
+      // A holiday added for a past day changes that day for everyone (only past days are stored).
+      await recomputeDays(tx, tenant.companyId, { from: input.date, to: input.date });
       return toHoliday(row!);
     });
   } catch (error) {
@@ -84,7 +87,8 @@ export async function deleteHoliday(tenant: Tenant, id: string): Promise<void> {
       .update(holidays)
       .set({ deletedAt: new Date() })
       .where(and(eq(holidays.id, id), isNull(holidays.deletedAt)))
-      .returning({ id: holidays.id });
+      .returning({ id: holidays.id, date: holidays.date });
     if (!row) throw new ApiError(404, ErrorCode.NOT_FOUND, 'Holiday not found');
+    await recomputeDays(tx, tenant.companyId, { from: row.date, to: row.date });
   });
 }

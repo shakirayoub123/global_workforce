@@ -1,5 +1,6 @@
 export { tenantRole } from './_shared.ts';
 export * from './attendance.ts';
+export * from './attendance_days.ts';
 export * from './auth.ts';
 export * from './calendar.ts';
 export * from './companies.ts';
