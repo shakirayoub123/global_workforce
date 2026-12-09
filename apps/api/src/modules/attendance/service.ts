@@ -19,16 +19,24 @@ import {
   GEOFENCE_TOLERANCE_M,
   LOW_ACCURACY_M,
   OFFLINE_WINDOW_HOURS,
+  SELFIE_MAX_BYTES,
+  selfieContentTypeSchema,
   type AttendanceEvent,
   type AttendanceEventType,
   type AttendanceProject,
   type AttendanceRequest,
   type MyAttendanceResponse,
+  type SignedUrlResponse,
 } from '@workforce/validators';
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
+import { isSafeKey, storage } from '../../lib/storage.ts';
 import type { Tenant } from '../../lib/tenant.ts';
 import { pointEwkt, selectSites, toSite } from '../projects/sites/service.ts';
+import { uploadKeyPrefix } from '../uploads/service.ts';
+
+/** How long a selfie view link stays valid (plan §10: signed, expiring URLs). */
+const SELFIE_URL_TTL_SECONDS = 5 * 60;
 
 /** Device clocks drift; allow a little "future" before calling a capture time wrong. */
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -51,6 +59,7 @@ const eventColumns = {
   distanceM: attendanceEvents.distanceM,
   accuracyM: attendanceEvents.accuracyM,
   isMocked: attendanceEvents.isMocked,
+  selfieKey: attendanceEvents.selfieKey,
 };
 
 type EventRow = {
@@ -68,6 +77,7 @@ type EventRow = {
   distanceM: number | null;
   accuracyM: number;
   isMocked: boolean;
+  selfieKey: string | null;
 };
 
 export const needsReview = (accuracyM: number, isMocked: boolean) =>
@@ -89,6 +99,7 @@ function toEvent(row: EventRow): AttendanceEvent {
     accuracyM: row.accuracyM,
     isMocked: row.isMocked,
     needsReview: needsReview(row.accuracyM, row.isMocked),
+    hasSelfie: row.selfieKey !== null,
   };
 }
 
@@ -158,6 +169,8 @@ export async function recordAttendance(
       `This was recorded more than ${OFFLINE_WINDOW_HOURS} hours ago. Ask your manager to fix your attendance.`,
     );
   }
+
+  if (request.selfieKey) await checkSelfie(tenant.companyId, userId, request.selfieKey);
 
   return withTenant(db, tenant.companyId, async (tx) => {
     const replay = await findReplay(tx, request.clientId, userId, type);
@@ -280,6 +293,7 @@ export async function recordAttendance(
           isMocked: request.location.isMocked,
           insideFence: true,
           distanceM,
+          selfieKey: request.selfieKey ?? null,
         })
         .returning({ id: attendanceEvents.id });
       id = inserted!.id;
@@ -294,6 +308,47 @@ export async function recordAttendance(
     const [row] = await selectEvents(tx).where(eq(attendanceEvents.id, id));
     return { event: toEvent(row!), created: true };
   });
+}
+
+/**
+ * A selfie must be this worker's own upload (its key sits under their user id), be in
+ * storage, and be a photo within the size limit. Nothing the client says about it is trusted.
+ */
+async function checkSelfie(companyId: string, userId: string, key: string): Promise<void> {
+  if (!isSafeKey(key) || !key.startsWith(uploadKeyPrefix(companyId, 'selfie', userId))) {
+    throw new ApiError(422, 'INVALID_SELFIE', 'This photo was not uploaded by you as a selfie');
+  }
+  const stored = await storage.stat(key);
+  if (!stored) {
+    throw new ApiError(422, 'SELFIE_NOT_UPLOADED', 'The photo has not finished uploading');
+  }
+  const type = stored.contentType?.split(';')[0]?.trim().toLowerCase();
+  if (stored.size > SELFIE_MAX_BYTES || !selfieContentTypeSchema.safeParse(type).success) {
+    throw new ApiError(422, 'INVALID_SELFIE', 'The selfie must be a photo of at most 2 MB');
+  }
+}
+
+/**
+ * A short-lived link to an event's selfie. Admins and managers see anyone's; a worker
+ * only their own (others get the same 404 as a missing event).
+ */
+export async function getSelfieUrl(
+  tenant: Tenant,
+  userId: string,
+  eventId: string,
+): Promise<SignedUrlResponse> {
+  const [row] = await withTenant(db, tenant.companyId, (tx) =>
+    tx
+      .select({ userId: attendanceEvents.userId, selfieKey: attendanceEvents.selfieKey })
+      .from(attendanceEvents)
+      .where(eq(attendanceEvents.id, eventId)),
+  );
+  if (!row || (tenant.role === 'worker' && row.userId !== userId)) {
+    throw new ApiError(404, ErrorCode.NOT_FOUND, 'Attendance event not found');
+  }
+  if (!row.selfieKey) throw new ApiError(404, 'NO_SELFIE', 'No selfie was taken for this event');
+  const { url, expiresAt } = storage.presignGet(row.selfieKey, SELFIE_URL_TTL_SECONDS);
+  return { url, expiresAt: expiresAt.toISOString() };
 }
 
 /** The event already stored for this idempotency key, if it is the same user's same action. */

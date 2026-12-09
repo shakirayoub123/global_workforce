@@ -5,15 +5,16 @@ import type {
   AttendanceRequest,
   MyAttendanceResponse,
 } from '@workforce/validators';
-import { Loader2, LogIn, LogOut, MapPin, RotateCcw } from 'lucide-react';
+import { Camera, Loader2, LogIn, LogOut, MapPin, RotateCcw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { distanceToSiteM, formatMetres } from '@/lib/geo';
+import { shrinkPhoto } from '@/lib/image';
 import { cn } from '@/lib/utils';
 
 type Action = 'check-in' | 'check-out';
-type Phase = 'idle' | 'locating' | 'sending';
+type Phase = 'idle' | 'camera' | 'uploading' | 'locating' | 'sending';
 type Notice = { kind: 'ok' | 'error'; text: string };
 
 /** An event that may or may not have reached the server; resent as-is so it counts once. */
@@ -74,6 +75,8 @@ export function CheckInCard({
   const [fixLine, setFixLine] = useState<string | null>(null);
   const unsent = useRef<Unsent | null>(null);
   const [hasUnsent, setHasUnsent] = useState(false);
+  const camera = useRef<HTMLInputElement>(null);
+  const gpsFix = useRef<Promise<GeolocationPosition> | null>(null);
 
   const time = (iso: string) =>
     new Intl.DateTimeFormat('en-IN', {
@@ -114,15 +117,77 @@ export function CheckInCard({
     }
   }
 
-  async function onTap() {
-    if (hasUnsent && unsent.current) return send(unsent.current);
-    const project = projects.find((p) => p.id === projectId);
-    if (!project) return;
+  /** Shrinks the photo and uploads it; returns the key to send with the event. */
+  async function uploadSelfie(file: File): Promise<string> {
+    const photo = await shrinkPhoto(file);
+    const { data, error } = await api.POST('/api/v1/uploads', {
+      params: { header: { 'x-company-id': companyId } },
+      body: { purpose: 'selfie', contentType: 'image/jpeg', size: photo.size },
+    });
+    if (!data) throw new Error(error?.message ?? 'Could not upload the photo');
+    const put = await fetch(data.uploadUrl, {
+      method: data.method,
+      headers: data.headers,
+      body: photo,
+    });
+    if (!put.ok) throw new Error('Could not upload the photo. Try again.');
+    return data.key;
+  }
+
+  /** Starts the GPS fix now, so it runs while the worker takes the selfie. */
+  function startLocating() {
+    const promise = locate();
+    promise.catch(() => {}); // handled when awaited in finish()
+    gpsFix.current = promise;
+  }
+
+  /** Main button: open the front camera (and start GPS) — or resend an unsent event. */
+  function onTap() {
+    if (hasUnsent && unsent.current) {
+      void send(unsent.current);
+      return;
+    }
     setNotice(null);
+    startLocating();
+    setPhase('camera');
+    camera.current?.click();
+  }
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    setPhase('uploading');
+    let selfieKey: string;
+    try {
+      selfieKey = await uploadSelfie(file);
+    } catch (err) {
+      setPhase('idle');
+      setNotice({
+        kind: 'error',
+        text:
+          err instanceof TypeError
+            ? 'No network. Try again when you have signal.'
+            : err instanceof Error
+              ? err.message
+              : 'Could not upload the photo',
+      });
+      return;
+    }
+    await finish(selfieKey);
+  }
+
+  function withoutPhoto() {
+    setNotice(null);
+    startLocating();
+    void finish(undefined);
+  }
+
+  async function finish(selfieKey: string | undefined) {
+    const project = projects.find((p) => p.id === projectId);
+    if (!project || !gpsFix.current) return;
     setPhase('locating');
     let position: GeolocationPosition;
     try {
-      position = await locate();
+      position = await gpsFix.current;
     } catch (err) {
       setPhase('idle');
       setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'No location' });
@@ -144,6 +209,7 @@ export function CheckInCard({
         projectId: project.id,
         capturedAt: new Date(position.timestamp).toISOString(),
         location: { lat, lng, accuracy, isMocked: false },
+        ...(selfieKey ? { selfieKey } : {}),
       },
     });
   }
@@ -157,17 +223,19 @@ export function CheckInCard({
     );
   }
 
-  const busy = phase !== 'idle';
+  const busy = phase === 'uploading' || phase === 'locating' || phase === 'sending';
   const Icon = checkedIn ? LogOut : LogIn;
   const label = hasUnsent
     ? 'Try again'
-    : phase === 'locating'
-      ? 'Finding you…'
-      : phase === 'sending'
-        ? 'Sending…'
-        : checkedIn
-          ? 'Check out'
-          : 'Check in';
+    : phase === 'uploading'
+      ? 'Sending photo…'
+      : phase === 'locating'
+        ? 'Finding you…'
+        : phase === 'sending'
+          ? 'Sending…'
+          : checkedIn
+            ? 'Check out'
+            : 'Check in';
 
   return (
     <div className="flex flex-col gap-3">
@@ -217,7 +285,31 @@ export function CheckInCard({
           </span>
           {label}
         </span>
+        {!busy && !hasUnsent && <Camera className="size-5 opacity-60" aria-label="with a selfie" />}
       </button>
+      {/* Front camera on phones; a file picker on computers. */}
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="user"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = ''; // so the same photo can be picked again after an error
+          void onPhoto(file);
+        }}
+      />
+      {!busy && !hasUnsent && (
+        <button
+          type="button"
+          onClick={withoutPhoto}
+          disabled={!projectId}
+          className="self-start text-sm text-neutral-500 underline-offset-4 hover:text-neutral-300 hover:underline"
+        >
+          No camera? {checkedIn ? 'Check out' : 'Check in'} without a photo
+        </button>
+      )}
 
       {fixLine && (
         <p className="flex items-center gap-1.5 text-sm text-neutral-400">
@@ -248,6 +340,9 @@ export function CheckInCard({
                   )}
                 />
                 {e.type === 'check_in' ? 'In' : 'Out'} · {e.siteName ?? e.projectName}
+                {e.hasSelfie && (
+                  <Camera className="size-3.5 text-neutral-500" aria-label="selfie" />
+                )}
               </span>
               <span className="font-mono tabular-nums text-neutral-300">{time(e.capturedAt)}</span>
             </li>

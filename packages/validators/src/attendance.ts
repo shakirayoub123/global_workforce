@@ -33,6 +33,8 @@ export const attendanceRequestSchema = z
     /** Device time of the tap, with offset. May be up to 48 hours old when sent from the offline queue. */
     capturedAt: z.iso.datetime({ offset: true }),
     location: attendanceLocationSchema,
+    /** Optional selfie: the `key` from `POST /uploads` with purpose `selfie`, uploaded by this worker. */
+    selfieKey: z.string().min(1).max(300).optional(),
   })
   .meta({ id: 'AttendanceRequest' });
 
@@ -56,8 +58,14 @@ export const attendanceEventSchema = z
     isMocked: z.boolean(),
     /** Mocked location or accuracy worse than 100 m: a manager should look at it. */
     needsReview: z.boolean(),
+    /** True when a selfie was taken; view it with `GET /attendance/events/{id}/selfie`. */
+    hasSelfie: z.boolean(),
   })
   .meta({ id: 'AttendanceEvent' });
+
+export const attendanceEventIdParamsSchema = z.object({
+  id: z.uuid().meta({ param: { name: 'id', in: 'path' }, description: 'Attendance event id' }),
+});
 
 export type AttendanceEvent = z.infer<typeof attendanceEventSchema>;
 

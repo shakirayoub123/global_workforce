@@ -875,7 +875,8 @@
           "purpose": {
             "type": "string",
             "enum": [
-              "worker_document"
+              "worker_document",
+              "selfie"
             ]
           },
           "contentType": {
@@ -959,6 +960,9 @@
           },
           "needsReview": {
             "type": "boolean"
+          },
+          "hasSelfie": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -975,7 +979,8 @@
           "distanceM",
           "accuracyM",
           "isMocked",
-          "needsReview"
+          "needsReview",
+          "hasSelfie"
         ]
       },
       "AttendanceRequest": {
@@ -995,6 +1000,11 @@
           },
           "location": {
             "$ref": "#/components/schemas/AttendanceLocation"
+          },
+          "selfieKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         },
         "required": [
@@ -3316,7 +3326,7 @@
           "Uploads"
         ],
         "summary": "Get a presigned URL to upload one file",
-        "description": "Send the file body to `uploadUrl` with `method` and `headers`, then pass `key` to the endpoint that uses the file. Who may upload depends on `purpose` (`worker_document`: admins).",
+        "description": "Send the file body to `uploadUrl` with `method` and `headers`, then pass `key` to the endpoint that uses the file. Who may upload, which types and how large depend on `purpose`: `worker_document` (admins; JPEG, PNG, WebP, PDF; 10 MB) or `selfie` (workers; JPEG, PNG, WebP; 2 MB).",
         "security": [
           {
             "cookieAuth": []
@@ -3381,6 +3391,16 @@
           },
           "403": {
             "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request is valid but breaks a business rule",
             "content": {
               "application/json": {
                 "schema": {
@@ -3645,6 +3665,109 @@
           },
           "422": {
             "description": "Request is valid but breaks a business rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/attendance/events/{id}/selfie": {
+      "get": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Get a short-lived link to an event's selfie",
+        "description": "Admins and managers for anyone's event; workers for their own. The link expires after a few minutes.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Attendance event id"
+            },
+            "required": true,
+            "description": "Attendance event id",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Company to act in (from GET /api/v1/me)"
+            },
+            "required": true,
+            "description": "Company to act in (from GET /api/v1/me)",
+            "name": "x-company-id",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link to the photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedUrl"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code VALIDATION_ERROR for schema failures)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

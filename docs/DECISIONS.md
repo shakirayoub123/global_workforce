@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S3, Step 2: Selfie with check-in
+
+### D-121 Upload purpose `selfie`, scoped to the worker
+
+`POST /uploads` gains `selfie`: workers only, JPEG/PNG/WebP, at most 2 MB (`SELFIE_MAX_BYTES`). Rules per purpose (roles, types, size, folder) now sit in one table in `modules/uploads/service.ts`; a type or size the purpose doesn't allow is 422 `UNSUPPORTED_FILE_TYPE` or `FILE_TOO_LARGE` before any URL is issued. Selfie keys are `companies/<companyId>/selfies/<userId>/<yyyy>/<mm>/<id>.<ext>`, so check-in can tell the photo is the worker's own from the key alone (D-107's no-pending-table approach, one level deeper).
+
+### D-122 Selfie is optional, checked like any upload
+
+Plan §6.3 says "optional selfie", so `selfieKey` is optional on check-in and check-out. When present, the server requires the key under this worker's selfie prefix (422 `INVALID_SELFIE`), the object in storage (422 `SELFIE_NOT_UPLOADED`), and a photo type within 2 MB from storage's own metadata. Events report `hasSelfie`. A per-company "selfie required" switch needs a company settings screen and is left for when pilots ask; the main button already defaults to the camera.
+
+### D-123 Viewing: `GET /attendance/events/{id}/selfie`
+
+Returns a 5-minute signed link (plan §10). Admins and managers can open any event's selfie; a worker only their own (anyone else's is the same 404 as a missing event). No selfie: 404 `NO_SELFIE`. The S3.4 live board will use it.
+
+### D-124 Web: camera first, photo shrunk on the phone
+
+The Check in / Check out button opens the front camera (`<input type="file" accept="image/*" capture="user">`, the most reliable way on low-end Android; computers get a file picker) and starts the GPS fix at the same moment, so the two overlap. The photo is redrawn to 640 px on the long side as JPEG quality 0.7 (`lib/image.ts`, about 50–120 KB) before upload, for site 3G. Then it's uploaded and the event sent with its key. "No camera? Check in without a photo" covers phones without a camera. Today's list marks events that have a selfie.
+
+---
+
 ## 2026-12-09 — Sprint S3, Step 1: GPS check-in and check-out
 
 ### D-113 S3 in four steps

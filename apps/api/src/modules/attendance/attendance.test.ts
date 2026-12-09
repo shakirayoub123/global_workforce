@@ -14,9 +14,11 @@ import {
 import {
   attendanceEventSchema,
   createCompanyResponseSchema,
+  createUploadResponseSchema,
   errorResponseSchema,
   memberSchema,
   myAttendanceResponseSchema,
+  signedUrlResponseSchema,
   TENANT_HEADER,
 } from '@workforce/validators';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,6 +27,8 @@ import { db, pool } from '../../lib/db.ts';
 import { allowedDistanceM, formatDistance, workedMinutes } from './service.ts';
 
 const json = { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' };
+/** Smallest bytes that start like a JPEG; the server checks the stored type, not the pixels. */
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]);
 
 describe('fence slack and distance text', () => {
   it('adds GPS accuracy to the 50 m tolerance, up to 100 m', () => {
@@ -71,6 +75,7 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
   let adminUserId = '';
   let adminAuth: Record<string, string> = {};
   let workerAuth: Record<string, string> = {};
+  let workerUserId = '';
   let companyId = '';
   let gpsProjectId = '';
   let regularProjectId = '';
@@ -161,6 +166,11 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
     });
     expect(login.status).toBe(200);
     workerAuth = { Authorization: `Bearer ${login.headers.get('set-auth-token')}` };
+    const [workerRow] = await db
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(eq(memberships.id, workerId));
+    workerUserId = workerRow!.userId;
   });
 
   afterAll(async () => {
@@ -289,5 +299,85 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
     const res = await post(workerAuth, '/attendance/check-in', event(gpsProjectId, CENTER, 150));
     expect(res.status).toBe(201);
     expect(attendanceEventSchema.parse(await res.json()).needsReview).toBe(true);
+  });
+
+  /** As the browser does: ask for an upload URL, then PUT the bytes. Returns the key. */
+  async function uploadSelfie(contentType = 'image/jpeg') {
+    const res = await post(workerAuth, '/uploads', {
+      purpose: 'selfie',
+      contentType,
+      size: JPEG.byteLength,
+    });
+    expect(res.status).toBe(201);
+    const target = createUploadResponseSchema.parse(await res.json());
+    const url = new URL(target.uploadUrl);
+    const put = await app.request(`${url.pathname}${url.search}`, {
+      method: 'PUT',
+      headers: target.headers,
+      body: JPEG,
+    });
+    expect(put.status).toBe(200);
+    return target.key;
+  }
+
+  it('lets only workers upload selfies, and only photos', async () => {
+    const admin = await post(adminAuth, '/uploads', {
+      purpose: 'selfie',
+      contentType: 'image/jpeg',
+      size: 10,
+    });
+    expect(admin.status).toBe(403);
+    const pdf = await post(workerAuth, '/uploads', {
+      purpose: 'selfie',
+      contentType: 'application/pdf',
+      size: 10,
+    });
+    expect(await errorCode(pdf)).toBe('UNSUPPORTED_FILE_TYPE');
+    const big = await post(workerAuth, '/uploads', {
+      purpose: 'selfie',
+      contentType: 'image/jpeg',
+      size: 3 * 1024 * 1024,
+    });
+    expect(await errorCode(big)).toBe('FILE_TOO_LARGE');
+  });
+
+  it("refuses selfies that are missing or someone else's", async () => {
+    const missing = await post(workerAuth, '/attendance/check-out', {
+      ...event(gpsProjectId, CENTER),
+      selfieKey: `companies/${companyId}/selfies/${workerUserId}/2026/12/${newId()}.jpg`,
+    });
+    expect(await errorCode(missing)).toBe('SELFIE_NOT_UPLOADED');
+    const foreign = await post(workerAuth, '/attendance/check-out', {
+      ...event(gpsProjectId, CENTER),
+      selfieKey: `companies/${companyId}/selfies/${adminUserId}/2026/12/${newId()}.jpg`,
+    });
+    expect(await errorCode(foreign)).toBe('INVALID_SELFIE');
+  });
+
+  it('stores a selfie with the event and shows it to the worker and the admin', async () => {
+    const key = await uploadSelfie();
+    const res = await post(workerAuth, '/attendance/check-out', {
+      ...event(gpsProjectId, CENTER),
+      selfieKey: key,
+    });
+    expect(res.status).toBe(201);
+    const stored = attendanceEventSchema.parse(await res.json());
+    expect(stored.hasSelfie).toBe(true);
+
+    for (const auth of [workerAuth, adminAuth]) {
+      const link = await call(auth, `/attendance/events/${stored.id}/selfie`);
+      expect(link.status).toBe(200);
+      const { url } = signedUrlResponseSchema.parse(await link.json());
+      const u = new URL(url);
+      const photo = await app.request(`${u.pathname}${u.search}`);
+      expect(photo.status).toBe(200);
+      expect(photo.headers.get('content-type')).toBe('image/jpeg');
+    }
+
+    const none = await post(workerAuth, '/attendance/check-in', event(gpsProjectId, CENTER));
+    const plain = attendanceEventSchema.parse(await none.json());
+    expect(plain.hasSelfie).toBe(false);
+    const noSelfie = await call(workerAuth, `/attendance/events/${plain.id}/selfie`);
+    expect(await errorCode(noSelfie)).toBe('NO_SELFIE');
   });
 });

@@ -1,8 +1,10 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  attendanceEventIdParamsSchema,
   attendanceEventSchema,
   attendanceRequestSchema,
   myAttendanceResponseSchema,
+  signedUrlResponseSchema,
   tenantHeadersSchema,
 } from '@workforce/validators';
 import { createRouter, type TenantEnv } from '../../lib/create-router.ts';
@@ -10,7 +12,7 @@ import { errorResponses } from '../../lib/openapi.ts';
 import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
-import { getMyAttendance, recordAttendance } from './service.ts';
+import { getMyAttendance, getSelfieUrl, recordAttendance } from './service.ts';
 
 const eventRoute = (type: 'check-in' | 'check-out') =>
   createRoute({
@@ -66,6 +68,24 @@ const myAttendanceRoute = createRoute({
   },
 });
 
+const selfieRoute = createRoute({
+  method: 'get',
+  path: '/events/{id}/selfie',
+  tags: ['Attendance'],
+  summary: "Get a short-lived link to an event's selfie",
+  description:
+    "Admins and managers for anyone's event; workers for their own. The link expires after a few minutes.",
+  security: authSecurity,
+  request: { headers: tenantHeadersSchema, params: attendanceEventIdParamsSchema },
+  responses: {
+    200: {
+      description: 'Link to the photo',
+      content: { 'application/json': { schema: signedUrlResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 export const attendanceRoutes = createRouter<TenantEnv>();
 attendanceRoutes.use('*', requireAuth, requireTenant);
 attendanceRoutes.openapi(checkInRoute, async (c) => {
@@ -86,6 +106,9 @@ attendanceRoutes.openapi(checkOutRoute, async (c) => {
   );
   return created ? c.json(event, 201) : c.json(event, 200);
 });
+attendanceRoutes.openapi(selfieRoute, async (c) =>
+  c.json(await getSelfieUrl(c.var.tenant, c.var.user.id, c.req.valid('param').id), 200),
+);
 attendanceRoutes.openapi(myAttendanceRoute, async (c) =>
   c.json(await getMyAttendance(c.var.tenant, c.var.user.id), 200),
 );

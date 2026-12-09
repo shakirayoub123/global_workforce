@@ -9,9 +9,16 @@ import { z } from 'zod';
 /** Largest file accepted, in bytes (10 MiB). Checked on request and again after upload. */
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 
-/** What the upload is for. Decides who may upload and where the key lives. S3 adds `selfie`. */
-export const uploadPurposeSchema = z.enum(['worker_document']);
+/** What the upload is for. Decides who may upload, which files, and where the key lives. */
+export const uploadPurposeSchema = z.enum(['worker_document', 'selfie']);
 export type UploadPurpose = z.infer<typeof uploadPurposeSchema>;
+
+/** Largest selfie accepted (2 MiB). The worker screen shrinks photos to ~100 KB before sending. */
+export const SELFIE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Selfies are photos only. */
+export const selfieContentTypeSchema = z.enum(['image/jpeg', 'image/png', 'image/webp']);
+export type SelfieContentType = z.infer<typeof selfieContentTypeSchema>;
 
 /** File types accepted for documents: photos of a card, or a scanned PDF. */
 export const documentContentTypeSchema = z.enum([

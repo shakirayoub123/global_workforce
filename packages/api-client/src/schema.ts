@@ -1364,7 +1364,7 @@ export interface paths {
         put?: never;
         /**
          * Get a presigned URL to upload one file
-         * @description Send the file body to `uploadUrl` with `method` and `headers`, then pass `key` to the endpoint that uses the file. Who may upload depends on `purpose` (`worker_document`: admins).
+         * @description Send the file body to `uploadUrl` with `method` and `headers`, then pass `key` to the endpoint that uses the file. Who may upload, which types and how large depend on `purpose`: `worker_document` (admins; JPEG, PNG, WebP, PDF; 10 MB) or `selfie` (workers; JPEG, PNG, WebP; 2 MB).
          */
         post: {
             parameters: {
@@ -1411,6 +1411,15 @@ export interface paths {
                 };
                 /** @description Not allowed */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Request is valid but breaks a business rule */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1665,6 +1674,96 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/events/{id}/selfie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a short-lived link to an event's selfie
+         * @description Admins and managers for anyone's event; workers for their own. The link expires after a few minutes.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path: {
+                    /** @description Attendance event id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Link to the photo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignedUrl"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3373,7 +3472,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "worker_document";
+            purpose: "worker_document" | "selfie";
             /** @enum {string} */
             contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
             size: number;
@@ -3400,6 +3499,7 @@ export interface components {
             accuracyM: number;
             isMocked: boolean;
             needsReview: boolean;
+            hasSelfie: boolean;
         };
         AttendanceRequest: {
             /** Format: uuid */
@@ -3409,6 +3509,7 @@ export interface components {
             /** Format: date-time */
             capturedAt: string;
             location: components["schemas"]["AttendanceLocation"];
+            selfieKey?: string;
         };
         AttendanceLocation: {
             lat: number;
