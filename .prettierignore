@@ -5,3 +5,6 @@ dist
 coverage
 pnpm-lock.yaml
 docs/PROJECT_PLAN.md
+packages/api-client/openapi.json
+packages/api-client/src/schema.ts
+packages/db/drizzle
