@@ -4,6 +4,47 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S3, Step 1: GPS check-in and check-out
+
+### D-113 S3 in four steps
+
+The S3 line ("GPS check-in/out, selfie upload, offline queue (PWA), live board") ships as:
+
+- S3.1 (this): `POST /attendance/check-in`, `POST /attendance/check-out`, `GET /attendance/me`, and the worker screen's Check in / Check out button.
+- S3.2: selfie with each event (upload purpose `selfie`, camera capture), shown with the record (plan §7 trust details).
+- S3.3: offline queue on the device (PWA) and `POST /attendance/sync` for batches.
+- S3.4: live board for managers (`GET /attendance/live`) and the review flags (mocked, low accuracy).
+
+### D-114 Who checks in where
+
+Workers only (`requireRole('worker')`), at **active GPS** projects they are assigned to (`project_members`, D-087). A regular project returns 422 `PROJECT_NOT_GPS`. The project form already says "Pick GPS when workers will check in at a site fence"; attendance on regular projects is entered by managers with S4's regularisation. Not assigned: 403 `NOT_ASSIGNED`. No sites yet: 422 `NO_SITES`.
+
+### D-115 The fence rule, measured in PostGIS
+
+The server finds the project's nearest site by distance to its fence edge: `ST_Distance` to the polygon (0 inside), or to the centre minus the radius for a circle, floored at 0. The event is accepted when that distance is at most `50 m + min(accuracy, 100 m)` (plan §6.3; `GEOFENCE_TOLERANCE_M`, `LOW_ACCURACY_M`), so a poor fix can't stretch the fence by more than 150 m. Outside: 422 `OUTSIDE_GEOFENCE`, with "You are 380 m from Main gate" and `details: { distanceM, allowedM, siteId, siteName }`. Nothing is stored, so `attendance_events` keeps only accepted events, which is the raw truth S4 builds days from. Accepted rows store `site_id`, `distance_m` and `inside_fence = true`. `needsReview` (mocked location, or accuracy worse than 100 m) is computed from stored columns, not saved. Browsers can't detect mock GPS, so `isMocked` is false from the web; the Expo app (S11) will send it.
+
+### D-116 Offline window and clock skew
+
+`capturedAt` must be no more than 48 hours old (`OFFLINE_WINDOW_HOURS`, plan §6.3; 422 `CAPTURED_TOO_OLD`) and no more than 5 minutes in the future (422 `CAPTURED_IN_FUTURE`, a phone with the wrong clock). Older events go through regularisation (S4).
+
+### D-117 Idempotency by `clientId`
+
+`(company_id, client_id)` is unique (Phase 0). A retry with a stored `clientId` returns that event with 200 instead of 201, whatever the current state, so a resend after a lost response never fails or double-counts. The same `clientId` for another user or event type is 409 `CLIENT_ID_CONFLICT`. Two copies racing hit the unique index and the loser gets 409 `DUPLICATE_EVENT`; its retry then gets the 200 replay.
+
+### D-118 Check-in state is per day, in the company's calendar
+
+The state that decides whether a check-in or check-out is allowed is the worker's last event on the **capture's** local day (company time zone), up to the capture time, so late-synced offline events are judged where they happened. A forgotten check-out doesn't block the next day; S4's regularisation fixes the missing one. Several in/out pairs a day are allowed. A check-out must be at the project of the open check-in (409 `WRONG_PROJECT`). Shifts, lateness and half days are S4.
+
+### D-119 `GET /attendance/me` for the worker screen
+
+One call returns today's date and time zone, state, `openProjectId`, today's events, `workedMinutes` (each check-in to its check-out, an open one counting to now), and the assigned GPS projects with their sites. Worked time is computed in the API, not the web app (API-first rule). The page casts the generated type for the `[lng, lat]` tuples, as in D-099.
+
+### D-120 Web: the Check in button
+
+`CheckInCard` replaces the disabled "Sprint 3" button on `/worker`. A tap reads one high-accuracy GPS fix, shows "You're inside Main gate · ±8 m" (or the distance) as a hint from the phone, sends the event with a new `clientId`, and shows the server's answer. If the request gets no response, the same event (same `clientId` and `capturedAt`) is kept and the button becomes "Try again", so it can only count once. S3.3 replaces this with a real queue. With several projects the worker picks one first. The Timesheet tile shows hours worked today. Geolocation needs a secure context: `localhost` works, but testing from a phone needs HTTPS (production is HTTPS). Rate limiting on check-in (plan §10) isn't done yet; it comes with S3.3's sync endpoint, which has the same need.
+
+---
+
 ## 2026-12-09 — Sprint S2, Step 5: Worker documents and presigned uploads
 
 ### D-105 Storage client: Signature V4 by hand with `node:crypto`, no AWS SDK

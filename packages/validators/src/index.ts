@@ -1,3 +1,4 @@
+export * from './attendance.ts';
 export * from './companies.ts';
 export * from './documents.ts';
 export * from './errors.ts';

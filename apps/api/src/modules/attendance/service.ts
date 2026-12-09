@@ -1,0 +1,395 @@
+import {
+  and,
+  asc,
+  attendanceEvents,
+  companies,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  projectMembers,
+  projectSites,
+  projects,
+  sql,
+  withTenant,
+  type Tx,
+} from '@workforce/db';
+import {
+  GEOFENCE_TOLERANCE_M,
+  LOW_ACCURACY_M,
+  OFFLINE_WINDOW_HOURS,
+  type AttendanceEvent,
+  type AttendanceEventType,
+  type AttendanceProject,
+  type AttendanceRequest,
+  type MyAttendanceResponse,
+} from '@workforce/validators';
+import { db } from '../../lib/db.ts';
+import { ApiError, ErrorCode } from '../../lib/errors.ts';
+import type { Tenant } from '../../lib/tenant.ts';
+import { pointEwkt, selectSites, toSite } from '../projects/sites/service.ts';
+
+/** Device clocks drift; allow a little "future" before calling a capture time wrong. */
+const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+const isUniqueViolation = (error: unknown) =>
+  (error as { cause?: { code?: string } } | null)?.cause?.code === '23505';
+
+const eventColumns = {
+  id: attendanceEvents.id,
+  clientId: attendanceEvents.clientId,
+  userId: attendanceEvents.userId,
+  type: attendanceEvents.type,
+  projectId: attendanceEvents.projectId,
+  projectName: projects.name,
+  siteId: attendanceEvents.siteId,
+  siteName: projectSites.name,
+  capturedAt: attendanceEvents.capturedAt,
+  receivedAt: attendanceEvents.receivedAt,
+  insideFence: attendanceEvents.insideFence,
+  distanceM: attendanceEvents.distanceM,
+  accuracyM: attendanceEvents.accuracyM,
+  isMocked: attendanceEvents.isMocked,
+};
+
+type EventRow = {
+  id: string;
+  clientId: string;
+  userId: string;
+  type: AttendanceEventType;
+  projectId: string;
+  projectName: string | null;
+  siteId: string | null;
+  siteName: string | null;
+  capturedAt: Date;
+  receivedAt: Date;
+  insideFence: boolean;
+  distanceM: number | null;
+  accuracyM: number;
+  isMocked: boolean;
+};
+
+export const needsReview = (accuracyM: number, isMocked: boolean) =>
+  isMocked || accuracyM > LOW_ACCURACY_M;
+
+function toEvent(row: EventRow): AttendanceEvent {
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    type: row.type,
+    projectId: row.projectId,
+    projectName: row.projectName ?? '',
+    siteId: row.siteId,
+    siteName: row.siteName,
+    capturedAt: row.capturedAt.toISOString(),
+    receivedAt: row.receivedAt.toISOString(),
+    insideFence: row.insideFence,
+    distanceM: row.distanceM ?? 0,
+    accuracyM: row.accuracyM,
+    isMocked: row.isMocked,
+    needsReview: needsReview(row.accuracyM, row.isMocked),
+  };
+}
+
+function selectEvents(tx: Tx) {
+  return tx
+    .select(eventColumns)
+    .from(attendanceEvents)
+    .leftJoin(projects, eq(projects.id, attendanceEvents.projectId))
+    .leftJoin(projectSites, eq(projectSites.id, attendanceEvents.siteId))
+    .$dynamic();
+}
+
+/** "380 m" or "2.4 km", for messages a worker reads. */
+export function formatDistance(metres: number): string {
+  return metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
+}
+
+/** Slack allowed around a fence: the fixed tolerance plus GPS accuracy, capped (plan §6.3). */
+export const allowedDistanceM = (accuracyM: number) =>
+  GEOFENCE_TOLERANCE_M + Math.min(accuracyM, LOW_ACCURACY_M);
+
+async function companyTimezone(tx: Tx, companyId: string): Promise<string> {
+  const [company] = await tx
+    .select({ timezone: companies.timezone })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  return company?.timezone ?? 'UTC';
+}
+
+/** YYYY-MM-DD of an instant in a time zone. */
+const localDate = (instant: Date, timezone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(instant);
+
+/** Events of `userId` on a local calendar day, as a WHERE clause. */
+const onLocalDay = (userId: string, day: string, timezone: string) =>
+  and(
+    eq(attendanceEvents.userId, userId),
+    sql`(${attendanceEvents.capturedAt} at time zone ${timezone})::date = ${day}::date`,
+  );
+
+/**
+ * Check in or out (plan §4.5, §6.3). The server checks, in order: the capture time is
+ * within the offline window; a retry of the same `clientId` returns the first result;
+ * the project is an active GPS project the worker is assigned to; the worker's state
+ * that day allows this event; and the location is inside a site fence, measured with
+ * PostGIS. Events outside the fence are refused and not stored.
+ */
+export async function recordAttendance(
+  tenant: Tenant,
+  userId: string,
+  type: AttendanceEventType,
+  request: AttendanceRequest,
+): Promise<{ event: AttendanceEvent; created: boolean }> {
+  const capturedAt = new Date(request.capturedAt);
+  const now = Date.now();
+  if (capturedAt.getTime() > now + MAX_CLOCK_SKEW_MS) {
+    throw new ApiError(
+      422,
+      'CAPTURED_IN_FUTURE',
+      "Your phone's clock is ahead. Fix the time and try again.",
+    );
+  }
+  if (capturedAt.getTime() < now - OFFLINE_WINDOW_HOURS * 3600 * 1000) {
+    throw new ApiError(
+      422,
+      'CAPTURED_TOO_OLD',
+      `This was recorded more than ${OFFLINE_WINDOW_HOURS} hours ago. Ask your manager to fix your attendance.`,
+    );
+  }
+
+  return withTenant(db, tenant.companyId, async (tx) => {
+    const replay = await findReplay(tx, request.clientId, userId, type);
+    if (replay) return { event: replay, created: false };
+
+    const [project] = await tx
+      .select({
+        id: projects.id,
+        name: projects.name,
+        type: projects.type,
+        status: projects.status,
+      })
+      .from(projects)
+      .where(and(eq(projects.id, request.projectId), isNull(projects.deletedAt)));
+    if (!project) throw new ApiError(404, ErrorCode.NOT_FOUND, 'Project not found');
+    if (project.type !== 'gps') {
+      throw new ApiError(422, 'PROJECT_NOT_GPS', 'This project does not use GPS check-in');
+    }
+    if (project.status !== 'active') {
+      throw new ApiError(422, 'PROJECT_NOT_ACTIVE', 'This project is not active');
+    }
+
+    const [assignment] = await tx
+      .select({ id: projectMembers.id })
+      .from(projectMembers)
+      .where(
+        and(
+          eq(projectMembers.projectId, project.id),
+          eq(projectMembers.membershipId, tenant.membershipId),
+          isNull(projectMembers.deletedAt),
+        ),
+      );
+    if (!assignment) {
+      throw new ApiError(403, 'NOT_ASSIGNED', 'You are not assigned to this project');
+    }
+
+    // State on the day of the capture, in the company's calendar, up to the capture time,
+    // so events synced late from the offline queue are judged where they happened.
+    const timezone = await companyTimezone(tx, tenant.companyId);
+    const [last] = await tx
+      .select({
+        type: attendanceEvents.type,
+        projectId: attendanceEvents.projectId,
+        projectName: projects.name,
+      })
+      .from(attendanceEvents)
+      .leftJoin(projects, eq(projects.id, attendanceEvents.projectId))
+      .where(
+        and(
+          onLocalDay(userId, localDate(capturedAt, timezone), timezone),
+          lte(attendanceEvents.capturedAt, capturedAt),
+        ),
+      )
+      .orderBy(desc(attendanceEvents.capturedAt))
+      .limit(1);
+    if (type === 'check_in' && last?.type === 'check_in') {
+      throw new ApiError(
+        409,
+        'ALREADY_CHECKED_IN',
+        `You are already checked in at ${last.projectName}`,
+      );
+    }
+    if (type === 'check_out') {
+      if (last?.type !== 'check_in') {
+        throw new ApiError(409, 'NOT_CHECKED_IN', 'You are not checked in');
+      }
+      if (last.projectId !== project.id) {
+        throw new ApiError(
+          409,
+          'WRONG_PROJECT',
+          `You checked in at ${last.projectName}. Check out there.`,
+        );
+      }
+    }
+
+    // Nearest site by distance to its fence edge: 0 inside a polygon, or
+    // distance to the centre minus the radius for a circle.
+    const point = sql`ST_GeogFromText(${pointEwkt([request.location.lng, request.location.lat])})`;
+    const distance = sql<number>`greatest(0, case when ${projectSites.geofence} is not null
+        then ST_Distance(${projectSites.geofence}, ${point})
+        else ST_Distance(${projectSites.center}, ${point}) - ${projectSites.radiusM} end)`;
+    const [nearest] = await tx
+      .select({
+        id: projectSites.id,
+        name: projectSites.name,
+        distanceM: distance.as('distance_m'),
+      })
+      .from(projectSites)
+      .where(and(eq(projectSites.projectId, project.id), isNull(projectSites.deletedAt)))
+      .orderBy(sql`distance_m`)
+      .limit(1);
+    if (!nearest) {
+      throw new ApiError(422, 'NO_SITES', 'This project has no site to check in at yet');
+    }
+    const distanceM = Math.round(Number(nearest.distanceM));
+    const allowedM = allowedDistanceM(request.location.accuracy);
+    if (distanceM > allowedM) {
+      throw new ApiError(
+        422,
+        'OUTSIDE_GEOFENCE',
+        `You are ${formatDistance(distanceM)} from ${nearest.name}`,
+        { distanceM, allowedM, siteId: nearest.id, siteName: nearest.name },
+      );
+    }
+
+    let id: string;
+    try {
+      const [inserted] = await tx
+        .insert(attendanceEvents)
+        .values({
+          companyId: tenant.companyId,
+          userId,
+          projectId: project.id,
+          siteId: nearest.id,
+          clientId: request.clientId,
+          type,
+          capturedAt,
+          location: pointEwkt([request.location.lng, request.location.lat]),
+          accuracyM: request.location.accuracy,
+          isMocked: request.location.isMocked,
+          insideFence: true,
+          distanceM,
+        })
+        .returning({ id: attendanceEvents.id });
+      id = inserted!.id;
+    } catch (error) {
+      // Two copies of the same offline event raced; the transaction is aborted, so the
+      // client's retry gets the stored one through findReplay.
+      if (isUniqueViolation(error)) {
+        throw new ApiError(409, 'DUPLICATE_EVENT', 'This event is already being saved. Try again.');
+      }
+      throw error;
+    }
+    const [row] = await selectEvents(tx).where(eq(attendanceEvents.id, id));
+    return { event: toEvent(row!), created: true };
+  });
+}
+
+/** The event already stored for this idempotency key, if it is the same user's same action. */
+async function findReplay(
+  tx: Tx,
+  clientId: string,
+  userId: string,
+  type: AttendanceEventType,
+): Promise<AttendanceEvent | null> {
+  const [row] = await selectEvents(tx).where(eq(attendanceEvents.clientId, clientId));
+  if (!row) return null;
+  if (row.userId !== userId || row.type !== type) {
+    throw new ApiError(
+      409,
+      'CLIENT_ID_CONFLICT',
+      'This clientId was already used for another event',
+    );
+  }
+  return toEvent(row);
+}
+
+/** Minutes between each check-in and the next check-out; an open check-in counts up to `now`. */
+export function workedMinutes(
+  events: Pick<AttendanceEvent, 'type' | 'capturedAt'>[],
+  now: Date,
+): number {
+  let total = 0;
+  let openedAt: number | null = null;
+  for (const e of events) {
+    const at = new Date(e.capturedAt).getTime();
+    if (e.type === 'check_in') openedAt = at;
+    else if (openedAt !== null) {
+      total += at - openedAt;
+      openedAt = null;
+    }
+  }
+  if (openedAt !== null) total += now.getTime() - openedAt;
+  return Math.max(0, Math.floor(total / 60_000));
+}
+
+/** The worker's screen: today's events and state, plus where they can check in. */
+export async function getMyAttendance(
+  tenant: Tenant,
+  userId: string,
+): Promise<MyAttendanceResponse> {
+  return withTenant(db, tenant.companyId, async (tx) => {
+    const timezone = await companyTimezone(tx, tenant.companyId);
+    const today = localDate(new Date(), timezone);
+
+    const rows = await selectEvents(tx)
+      .where(onLocalDay(userId, today, timezone))
+      .orderBy(asc(attendanceEvents.capturedAt));
+    const events = rows.map(toEvent);
+    const last = events.at(-1);
+
+    const assigned = await tx
+      .select({ id: projects.id, name: projects.name, color: projects.color })
+      .from(projectMembers)
+      .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+      .where(
+        and(
+          eq(projectMembers.membershipId, tenant.membershipId),
+          isNull(projectMembers.deletedAt),
+          eq(projects.type, 'gps'),
+          eq(projects.status, 'active'),
+          isNull(projects.deletedAt),
+        ),
+      )
+      .orderBy(asc(projects.name));
+    const siteRows = assigned.length
+      ? await selectSites(tx)
+          .where(
+            and(
+              inArray(
+                projectSites.projectId,
+                assigned.map((p) => p.id),
+              ),
+              isNull(projectSites.deletedAt),
+            ),
+          )
+          .orderBy(asc(projectSites.name))
+      : [];
+    const sites = siteRows.map(toSite);
+    const projectList: AttendanceProject[] = assigned.map((p) => ({
+      ...p,
+      sites: sites.filter((s) => s.projectId === p.id),
+    }));
+
+    return {
+      today,
+      timezone,
+      state: !last ? 'not_checked_in' : last.type === 'check_in' ? 'checked_in' : 'checked_out',
+      openProjectId: last?.type === 'check_in' ? last.projectId : null,
+      events,
+      workedMinutes: workedMinutes(events, new Date()),
+      projects: projectList,
+    };
+  });
+}

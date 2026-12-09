@@ -61,7 +61,8 @@ function parsePolygonRing(json: string | null): Position[] | null {
   return g.coordinates[0] ?? null;
 }
 
-function toSite(row: Row): ProjectSite {
+/** Shapes a row from selectSites into the API's circle-or-polygon site. */
+export function toSite(row: Row): ProjectSite {
   const center = parsePoint(row.centerJson);
   const polygon = parsePolygonRing(row.geofenceJson);
   if (polygon) {
@@ -92,7 +93,7 @@ function toSite(row: Row): ProjectSite {
   throw new Error(`Site ${row.id} has no fence`);
 }
 
-function pointEwkt(p: Position): string {
+export function pointEwkt(p: Position): string {
   // SRID=4326 is the lng/lat system every browser and phone uses.
   return `SRID=4326;POINT(${p[0]} ${p[1]})`;
 }
@@ -102,7 +103,8 @@ function polygonEwkt(ring: Position[]): string {
   return `SRID=4326;POLYGON((${coords}))`;
 }
 
-function selectSites(tx: Tx) {
+/** Sites with geometry as GeoJSON text; filter with .where(). */
+export function selectSites(tx: Tx) {
   return tx.select(siteRow).from(projectSites).$dynamic();
 }
 

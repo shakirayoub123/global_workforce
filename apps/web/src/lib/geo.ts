@@ -36,6 +36,47 @@ export function destinationPoint(center: Position, distanceM: number, bearing: n
   return [(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI];
 }
 
+/** Great-circle distance in metres between two `[lng, lat]` points (Haversine). */
+export function haversineM(a: Position, b: Position): number {
+  const R = 6_371_000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** True if `p` is inside the ring (ray casting; fine at site scale). */
+function insideRing(ring: Position[], p: Position): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
+ * Metres from `p` to a site's fence edge, 0 when inside. A hint for the worker
+ * screen only (polygons use the nearest corner); the API decides with PostGIS.
+ */
+export function distanceToSiteM(
+  site: { circle: { center: Position; radiusM: number } | null; polygon: Position[] | null },
+  p: Position,
+): number | null {
+  if (site.circle) return Math.max(0, haversineM(site.circle.center, p) - site.circle.radiusM);
+  if (site.polygon) {
+    if (insideRing(site.polygon, p)) return 0;
+    return Math.min(...site.polygon.map((v) => haversineM(v, p)));
+  }
+  return null;
+}
+
 /** Shows e.g. "120 m" or "1.2 km" — same formatting the worker PWA will show at check-in. */
 export function formatMetres(m: number): string {
   if (m < 1000) return `${Math.round(m)} m`;

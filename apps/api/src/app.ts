@@ -4,6 +4,7 @@ import { AUTH_BASE_PATH, auth } from './lib/auth.ts';
 import { createRouter } from './lib/create-router.ts';
 import { env } from './lib/env.ts';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
+import { attendanceRoutes } from './modules/attendance/routes.ts';
 import { companiesRoutes } from './modules/companies/routes.ts';
 import { healthRoutes } from './modules/health/routes.ts';
 import { invitationLinkRoutes, invitationsRoutes } from './modules/invitations/routes.ts';
@@ -51,6 +52,7 @@ app.route(`${API_PREFIX}/members`, membersRoutes);
 app.route(`${API_PREFIX}/workers`, workerDocumentsRoutes);
 app.route(`${API_PREFIX}/workers`, workersRoutes);
 app.route(`${API_PREFIX}/uploads`, uploadsRoutes);
+app.route(`${API_PREFIX}/attendance`, attendanceRoutes);
 // Development and tests only (STORAGE_DRIVER=local): stands in for R2. Not in the OpenAPI document.
 if (localDiskStorage) app.route(LOCAL_STORAGE_PATH, localStorageRoutes(localDiskStorage));
 // Sub-routers (same prefix) handle /projects/{id}/members and /sites; mount

@@ -1435,6 +1435,320 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check in at a site
+         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AttendanceRequest"];
+                };
+            };
+            responses: {
+                /** @description Already recorded (same clientId) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceEvent"];
+                    };
+                };
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceEvent"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Request is valid but breaks a business rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/check-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check out
+         * @description Workers only. The server decides inside/outside the fence with PostGIS (50 m + GPS accuracy, up to 100 m, of slack). Outside: 422 `OUTSIDE_GEOFENCE`, nothing stored. A retry with the same `clientId` returns the stored event with 200.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AttendanceRequest"];
+                };
+            };
+            responses: {
+                /** @description Already recorded (same clientId) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceEvent"];
+                    };
+                };
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AttendanceEvent"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Request is valid but breaks a business rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in worker's attendance today
+         * @description Workers only. Today's events and state, and the GPS projects and sites they can check in at.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance today */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyAttendance"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/members": {
         parameters: {
             query?: never;
@@ -3064,26 +3378,63 @@ export interface components {
             contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
             size: number;
         };
-        ProjectMemberList: {
-            items: components["schemas"]["ProjectMember"][];
-        };
-        ProjectMember: {
+        AttendanceEvent: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            membershipId: string;
-            name: string;
-            role: components["schemas"]["MembershipRole"];
-            employeeCode: string | null;
-            /** Format: date-time */
-            assignedAt: string;
-        };
-        AddProjectMemberRequest: {
+            clientId: string;
+            /** @enum {string} */
+            type: "check_in" | "check_out";
             /** Format: uuid */
-            membershipId: string;
+            projectId: string;
+            projectName: string;
+            /** Format: uuid */
+            siteId: string | null;
+            siteName: string | null;
+            /** Format: date-time */
+            capturedAt: string;
+            /** Format: date-time */
+            receivedAt: string;
+            insideFence: boolean;
+            distanceM: number;
+            accuracyM: number;
+            isMocked: boolean;
+            needsReview: boolean;
         };
-        ProjectSiteList: {
-            items: components["schemas"]["ProjectSite"][];
+        AttendanceRequest: {
+            /** Format: uuid */
+            clientId: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: date-time */
+            capturedAt: string;
+            location: components["schemas"]["AttendanceLocation"];
+        };
+        AttendanceLocation: {
+            lat: number;
+            lng: number;
+            accuracy: number;
+            /** @default false */
+            isMocked: boolean;
+        };
+        MyAttendance: {
+            /** Format: date */
+            today: string;
+            timezone: string;
+            /** @enum {string} */
+            state: "not_checked_in" | "checked_in" | "checked_out";
+            /** Format: uuid */
+            openProjectId: string | null;
+            events: components["schemas"]["AttendanceEvent"][];
+            workedMinutes: number;
+            projects: components["schemas"]["AttendanceProject"][];
+        };
+        AttendanceProject: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            color: string | null;
+            sites: components["schemas"]["ProjectSite"][];
         };
         ProjectSite: {
             /** Format: uuid */
@@ -3109,6 +3460,27 @@ export interface components {
         };
         /** @enum {string} */
         SiteShape: "circle" | "polygon";
+        ProjectMemberList: {
+            items: components["schemas"]["ProjectMember"][];
+        };
+        ProjectMember: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            membershipId: string;
+            name: string;
+            role: components["schemas"]["MembershipRole"];
+            employeeCode: string | null;
+            /** Format: date-time */
+            assignedAt: string;
+        };
+        AddProjectMemberRequest: {
+            /** Format: uuid */
+            membershipId: string;
+        };
+        ProjectSiteList: {
+            items: components["schemas"]["ProjectSite"][];
+        };
         CreateProjectSiteRequest: {
             name: string;
             address?: string;

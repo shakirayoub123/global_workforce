@@ -1,18 +1,18 @@
 'use client';
 
+import type { MyAttendanceResponse } from '@workforce/validators';
 import {
-  ArrowRight,
   CalendarDays,
   ClipboardList,
   LogOut,
   MoreHorizontal,
-  Play,
   ReceiptText,
   TimerReset,
   type LucideIcon,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { CheckInCard } from '@/components/attendance/check-in-card';
 import { signOut } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
 
@@ -24,13 +24,19 @@ import { cn } from '@/lib/utils';
 export function WorkerHome({
   firstName,
   companyName,
+  companyId,
   employeeCode,
   today,
+  attendance,
+  workedMinutesToday,
 }: {
   firstName: string;
   companyName: string;
+  companyId: string;
   employeeCode: string | null;
   today: string;
+  attendance: MyAttendanceResponse | null;
+  workedMinutesToday: number;
 }) {
   const now = new Date();
   const [, day, month] = today.split(' ');
@@ -48,8 +54,15 @@ export function WorkerHome({
           month={month ?? ''}
           companyName={companyName}
           employeeCode={employeeCode}
-        />
-        <BentoGrid />
+          state={attendance?.state ?? null}
+        >
+          {attendance ? (
+            <CheckInCard attendance={attendance} companyId={companyId} />
+          ) : (
+            <p className="text-sm text-red-300">Could not load attendance. Pull to refresh.</p>
+          )}
+        </HeroStatus>
+        <BentoGrid workedMinutesToday={workedMinutesToday} />
         <WeekStrip now={now} />
         <SignOut firstName={firstName} />
       </div>
@@ -84,13 +97,23 @@ function HeroStatus({
   month,
   companyName,
   employeeCode,
+  state,
+  children,
 }: {
   weekday: string;
   day: string;
   month: string;
   companyName: string;
   employeeCode: string | null;
+  state: MyAttendanceResponse['state'] | null;
+  children: ReactNode;
 }) {
+  const headline =
+    state === 'checked_in'
+      ? { tag: 'ON SITE', title: 'You are checked in.' }
+      : state === 'checked_out'
+        ? { tag: 'DONE FOR NOW', title: 'You are checked out.' }
+        : { tag: 'READY TO CLOCK IN', title: 'Check in at the site.' };
   return (
     <section className="flex flex-col gap-5">
       <div className="flex items-end justify-between gap-6">
@@ -118,13 +141,11 @@ function HeroStatus({
         <div className="relative flex flex-col gap-5">
           <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.18em] text-lime-300">
             <span className="size-1.5 rounded-full bg-lime-300" />
-            READY TO CLOCK IN
+            {headline.tag}
           </div>
 
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Check in at the site.
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{headline.title}</h1>
             <p className="text-sm text-neutral-400">
               {employeeCode ? (
                 <>
@@ -136,23 +157,7 @@ function HeroStatus({
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled
-            className="group/btn inline-flex h-14 items-center justify-between rounded-2xl bg-lime-300 px-5 text-left font-semibold text-neutral-950 shadow-[0_8px_30px_-6px_theme(colors.lime.400/45%)] transition hover:bg-lime-200 disabled:cursor-not-allowed disabled:opacity-90"
-            title="GPS check-in ships with Sprint 3"
-          >
-            <span className="flex items-center gap-2.5">
-              <span className="grid size-8 place-items-center rounded-full bg-neutral-950/15">
-                <Play className="size-4 fill-current" />
-              </span>
-              <span>Check in</span>
-            </span>
-            <span className="flex items-center gap-1 rounded-full bg-neutral-950/20 px-3 py-1 text-[11px] font-semibold tracking-wider">
-              SPRINT 3
-              <ArrowRight className="size-3" />
-            </span>
-          </button>
+          {children}
         </div>
       </div>
     </section>
@@ -180,7 +185,13 @@ const TILES: Tile[] = [
   { title: 'Payslips', icon: ReceiptText, value: '—', caption: 'Latest pay run', sprint: 'S8' },
 ];
 
-function BentoGrid() {
+function BentoGrid({ workedMinutesToday }: { workedMinutesToday: number }) {
+  const hours = Math.floor(workedMinutesToday / 60);
+  const minutes = String(workedMinutesToday % 60).padStart(2, '0');
+  const tiles: Tile[] = [
+    { ...TILES[0]!, value: `${hours}:${minutes}`, caption: 'Worked today', sprint: '' },
+    ...TILES.slice(1),
+  ];
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-end justify-between px-1">
@@ -188,7 +199,7 @@ function BentoGrid() {
         <span className="text-[11px] text-neutral-600">More unlock each sprint</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {TILES.map((t) => (
+        {tiles.map((t) => (
           <BentoTile key={t.title} {...t} />
         ))}
       </div>
@@ -203,9 +214,11 @@ function BentoTile({ title, icon: Icon, value, caption, sprint }: Tile) {
         <div className="grid size-10 place-items-center rounded-xl bg-white/5 text-neutral-300">
           <Icon className="size-5" strokeWidth={1.75} />
         </div>
-        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-neutral-400">
-          {sprint}
-        </span>
+        {sprint && (
+          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-neutral-400">
+            {sprint}
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-1">
         <p className="font-mono text-2xl font-semibold tracking-tight text-neutral-200 tabular-nums sm:text-3xl">
@@ -232,7 +245,7 @@ function WeekStrip({ now }: { now: Date }) {
     <section className="flex flex-col gap-3">
       <div className="flex items-end justify-between px-1">
         <h2 className="text-[11px] font-semibold tracking-[0.2em] text-neutral-500">THIS WEEK</h2>
-        <span className="text-[11px] text-neutral-600">Attendance arrives with S3</span>
+        <span className="text-[11px] text-neutral-600">Day-by-day view comes with S4</span>
       </div>
       <div className="flex items-stretch gap-2">
         {days.map((d) => {
