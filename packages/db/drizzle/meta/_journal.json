@@ -92,6 +92,20 @@
       "when": 1796809858760,
       "tag": "0012_attendance_refusals_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796810623923,
+      "tag": "0013_shifts_and_holidays",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796810631080,
+      "tag": "0014_default_shifts",
+      "breakpoints": true
     }
   ]
 }

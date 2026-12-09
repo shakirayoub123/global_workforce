@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, date, index, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { id, tenantPolicy, timestamps } from './_shared.ts';
+import { shifts } from './calendar.ts';
 import { companies } from './companies.ts';
 import { memberships } from './memberships.ts';
 
@@ -34,6 +35,8 @@ export const workerProfiles = pgTable(
       .default(sql`0`),
     emergencyContactName: text(),
     emergencyContactPhone: text(),
+    /** Null: the company's default shift applies. */
+    shiftId: uuid().references(() => shifts.id),
     ...timestamps,
   },
   (t) => [index('worker_profiles_company_idx').on(t.companyId), tenantPolicy(t.companyId)],

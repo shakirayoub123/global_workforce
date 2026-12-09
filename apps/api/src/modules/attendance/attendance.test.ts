@@ -1,17 +1,4 @@
-import {
-  attendanceEvents,
-  attendanceRefusals,
-  companies,
-  eq,
-  inArray,
-  memberships,
-  newId,
-  projectMembers,
-  projects,
-  projectSites,
-  users,
-  workerProfiles,
-} from '@workforce/db';
+import { attendanceEvents, attendanceRefusals, companies, eq, inArray, memberships, newId, projectMembers, projects, projectSites, shifts, users, workerProfiles } from '@workforce/db';
 import {
   attendanceEventSchema,
   attendanceLiveResponseSchema,
@@ -189,6 +176,7 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
       await db.delete(projects).where(eq(projects.companyId, companyId));
       await db.delete(workerProfiles).where(eq(workerProfiles.companyId, companyId));
       await db.delete(memberships).where(eq(memberships.companyId, companyId));
+      await db.delete(shifts).where(eq(shifts.companyId, companyId));
       await db.delete(companies).where(eq(companies.id, companyId));
       const ids = [adminUserId, ...people.map((p) => p.userId)].filter(Boolean);
       await db.delete(users).where(inArray(users.id, ids));

@@ -1,14 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi';
-import {
-  companies,
-  eq,
-  inArray,
-  memberships,
-  newId,
-  projects,
-  users,
-  withTenant,
-} from '@workforce/db';
+import { companies, eq, inArray, memberships, newId, projects, shifts, users, withTenant } from '@workforce/db';
 import { errorResponseSchema, TENANT_HEADER, tenantHeadersSchema } from '@workforce/validators';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../app.ts';
@@ -121,6 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)('requireTenant with a database', () =
     const ids = Object.values(co);
     await db.delete(projects).where(inArray(projects.companyId, ids));
     await db.delete(memberships).where(inArray(memberships.companyId, ids));
+    await db.delete(shifts).where(inArray(shifts.companyId, ids));
     await db.delete(companies).where(inArray(companies.id, ids));
     if (userId) await db.delete(users).where(eq(users.id, userId));
     await pool.end();

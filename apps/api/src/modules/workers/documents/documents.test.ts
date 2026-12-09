@@ -1,13 +1,4 @@
-import {
-  companies,
-  documents,
-  eq,
-  inArray,
-  memberships,
-  newId,
-  users,
-  workerProfiles,
-} from '@workforce/db';
+import { companies, documents, eq, inArray, memberships, newId, shifts, users, workerProfiles } from '@workforce/db';
 import {
   createCompanyResponseSchema,
   createUploadResponseSchema,
@@ -158,6 +149,7 @@ describe.skipIf(!process.env.DATABASE_URL || process.env.STORAGE_DRIVER === 's3'
         await db.delete(documents).where(inArray(documents.companyId, companyIds));
         await db.delete(workerProfiles).where(inArray(workerProfiles.companyId, companyIds));
         await db.delete(memberships).where(inArray(memberships.companyId, companyIds));
+        await db.delete(shifts).where(inArray(shifts.companyId, companyIds));
         await db.delete(companies).where(inArray(companies.id, companyIds));
         const ids = [admin, manager, outsider].map((p) => p.userId);
         ids.push(...workerUsers.map((w) => w.userId));

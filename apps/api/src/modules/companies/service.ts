@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { companies, inArray, memberships, type Tx } from '@workforce/db';
+import { companies, inArray, memberships, shifts, type Tx } from '@workforce/db';
 import type { CreateCompanyRequest, CreateCompanyResponse } from '@workforce/validators';
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
@@ -67,6 +67,14 @@ export async function createCompany(
           .insert(memberships)
           .values({ companyId: company!.id, userId, role: 'admin' })
           .returning({ id: memberships.id, role: memberships.role });
+        // Every company starts with a default shift, so lateness works from day one (D-134).
+        await tx.insert(shifts).values({
+          companyId: company!.id,
+          name: 'General',
+          startTime: '09:00',
+          endTime: '18:00',
+          isDefault: true,
+        });
 
         return {
           company: {

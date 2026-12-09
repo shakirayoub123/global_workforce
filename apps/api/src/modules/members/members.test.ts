@@ -1,4 +1,4 @@
-import { companies, eq, inArray, memberships, newId, users } from '@workforce/db';
+import { companies, eq, inArray, memberships, newId, shifts, users } from '@workforce/db';
 import {
   createCompanyResponseSchema,
   errorResponseSchema,
@@ -85,6 +85,7 @@ describe.skipIf(!process.env.DATABASE_URL)('members', () => {
   afterAll(async () => {
     if (companyIds.length) {
       await db.delete(memberships).where(inArray(memberships.companyId, companyIds));
+      await db.delete(shifts).where(inArray(shifts.companyId, companyIds));
       await db.delete(companies).where(inArray(companies.id, companyIds));
     }
     const ids = Object.values(people)

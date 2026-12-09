@@ -1,4 +1,4 @@
-import { companies, eq, inArray, memberships, newId, users } from '@workforce/db';
+import { companies, eq, inArray, memberships, newId, shifts, users } from '@workforce/db';
 import { errorResponseSchema, meResponseSchema } from '@workforce/validators';
 import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../../app.ts';
@@ -43,6 +43,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-up, sign-in and GET /api/v1/me'
       // sessions and accounts are removed by ON DELETE CASCADE.
       await db.delete(users).where(eq(users.id, userId));
     }
+    await db.delete(shifts).where(inArray(shifts.companyId, [companyId]));
     await db.delete(companies).where(inArray(companies.id, [companyId]));
     await pool.end();
   });

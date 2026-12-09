@@ -1,4 +1,4 @@
-import { companies, eq, inArray, memberships, newId, users } from '@workforce/db';
+import { companies, eq, inArray, memberships, newId, shifts, users } from '@workforce/db';
 import {
   createCompanyResponseSchema,
   errorResponseSchema,
@@ -55,6 +55,7 @@ describe.skipIf(!process.env.DATABASE_URL)('POST /api/v1/companies', () => {
   afterAll(async () => {
     if (created.length) {
       await db.delete(memberships).where(inArray(memberships.companyId, created));
+      await db.delete(shifts).where(inArray(shifts.companyId, created));
       await db.delete(companies).where(inArray(companies.id, created));
     }
     if (userId) await db.delete(users).where(eq(users.id, userId));

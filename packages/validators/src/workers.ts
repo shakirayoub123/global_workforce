@@ -79,6 +79,8 @@ export const workerProfileSchema = z
     rateMinor: z.string().regex(/^\d+$/, 'Rate must be a whole number of paise'),
     emergencyContactName: z.string().nullable(),
     emergencyContactPhone: z.string().nullable(),
+    /** The worker's own shift; null means the company's default shift. */
+    shiftId: z.uuid().nullable(),
   })
   .meta({ id: 'WorkerProfile' });
 
@@ -131,6 +133,8 @@ export const updateWorkerProfileRequestSchema = z
       .regex(INDIAN_PHONE, 'Enter a valid phone number')
       .nullable()
       .optional(),
+    /** A shift of this company, or null for the company default. */
+    shiftId: z.uuid().nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Nothing to change')
   .meta({ id: 'UpdateWorkerProfileRequest' });
