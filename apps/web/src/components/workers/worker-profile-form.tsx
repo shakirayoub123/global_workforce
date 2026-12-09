@@ -86,8 +86,9 @@ export function WorkerProfileForm({
         },
       });
       if (data) {
-        setCurrent(data);
-        setDraft(toDraft(data));
+        const narrowed = data as unknown as Worker;
+        setCurrent(narrowed);
+        setDraft(toDraft(narrowed));
         setSaved(true);
       } else {
         setError(error?.message ?? 'Could not save. Please try again.');

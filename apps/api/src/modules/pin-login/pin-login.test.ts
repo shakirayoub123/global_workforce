@@ -1,4 +1,13 @@
-import { companies, eq, inArray, memberships, newId, shifts, users, workerProfiles } from '@workforce/db';
+import {
+  companies,
+  eq,
+  inArray,
+  memberships,
+  newId,
+  shifts,
+  users,
+  workerProfiles,
+} from '@workforce/db';
 import {
   createCompanyResponseSchema,
   errorResponseSchema,

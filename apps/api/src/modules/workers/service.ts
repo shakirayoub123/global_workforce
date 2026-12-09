@@ -29,6 +29,7 @@ const workerColumns = {
   rateMinor: workerProfiles.rateMinor,
   emergencyContactName: workerProfiles.emergencyContactName,
   emergencyContactPhone: workerProfiles.emergencyContactPhone,
+  shiftId: workerProfiles.shiftId,
 };
 
 type WorkerRow = {
@@ -46,6 +47,7 @@ type WorkerRow = {
   rateMinor: bigint;
   emergencyContactName: string | null;
   emergencyContactPhone: string | null;
+  shiftId: string | null;
 };
 
 function toWorker(row: WorkerRow): Worker {
@@ -65,6 +67,7 @@ function toWorker(row: WorkerRow): Worker {
       rateMinor: row.rateMinor.toString(),
       emergencyContactName: row.emergencyContactName,
       emergencyContactPhone: row.emergencyContactPhone,
+      shiftId: row.shiftId,
     },
   };
 }

@@ -128,7 +128,9 @@ export function AddWorkerForm({
             ...(rateMinor !== null ? { rateMinor } : {}),
           },
         });
-        worker = updated ?? toWorkerFallback(created, { fullPhone, payType, rateMinor });
+        worker =
+          (updated as unknown as Worker | undefined) ??
+          toWorkerFallback(created, { fullPhone, payType, rateMinor });
       } else {
         worker = toWorkerFallback(created, { fullPhone: null, payType: 'daily', rateMinor: null });
       }
@@ -358,6 +360,7 @@ function toWorkerFallback(
       rateMinor: profile.rateMinor ?? '0',
       emergencyContactName: null,
       emergencyContactPhone: null,
+      shiftId: null,
     },
   };
 }

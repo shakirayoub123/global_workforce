@@ -1,40 +1,11 @@
-import { Building2, CalendarCheck, CalendarDays, FolderKanban, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { GettingStarted, type SetupStep } from '@/components/app/getting-started';
-import { StatCard } from '@/components/app/stat-card';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getCurrentMembership, getMe } from '@/lib/api-server';
+import { AdminDashboard } from '@/components/app/admin-dashboard';
+import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
-const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', worker: 'Worker' } as const;
-
-/** Tiles fill in as each sprint ships the module behind them. */
-const STATS = [
-  {
-    label: 'Active projects',
-    icon: FolderKanban,
-    tone: 1,
-    hint: 'Projects and sites arrive in Sprint 2',
-  },
-  { label: 'Workers', icon: Users, tone: 2, hint: 'Worker profiles arrive in Sprint 2' },
-  {
-    label: 'Present today',
-    icon: CalendarCheck,
-    tone: 3,
-    hint: 'GPS attendance arrives in Sprint 3',
-  },
-  {
-    label: 'Pending leave',
-    icon: CalendarDays,
-    tone: 5,
-    hint: 'Leave approvals arrive in Sprint 4',
-  },
-] as const;
-
-/** Today's date in the companies' default time zone (company time zones come with company setup). */
+/** Today's date in the company's time zone. */
 function today(): string {
   return new Intl.DateTimeFormat('en-IN', {
     weekday: 'long',
@@ -46,95 +17,89 @@ function today(): string {
 }
 
 export default async function DashboardPage() {
-  const [me, current] = await Promise.all([getMe(), getCurrentMembership()]); // cached
+  const [me, current] = await Promise.all([getMe(), getCurrentMembership()]);
   if (!me || !current) redirect('/login');
-
-  // Workers have their own home at /worker (plan §8): a phone-first screen with
-  // no admin sidebar. Any stale link to /dashboard still routes them there.
+  // Workers have their own home at /worker (plan §8).
   if (current.role === 'worker') redirect('/worker');
-  const firstName = me.user.name.split(' ')[0];
 
-  const steps: SetupStep[] = [
-    { title: 'Create your account', description: 'You’re signed in.', done: true },
-    {
-      title: 'Set up your company',
-      description: 'Company name, time zone and your 14-day trial.',
-      // The (app) layout sends users without a company to /onboarding first.
-      done: me.memberships.length > 0,
-    },
-    {
-      title: 'Add a project site',
-      description: 'Draw the site boundary on the map for GPS check-ins.',
-      done: false,
-      available: 'Sprint 2',
-    },
-    {
-      title: 'Add your workers',
-      description: 'One by one or import from Excel.',
-      done: false,
-      available: 'Sprint 2',
-    },
-    {
-      title: 'First GPS check-in',
-      description: 'A worker checks in from inside the site.',
-      done: false,
-      available: 'Sprint 3',
-    },
-  ];
+  const api = await getServerApi();
+  const header = { 'x-company-id': current.companyId };
+  const canSeeLive = current.role === 'admin' || current.role === 'manager';
+
+  // Pull everything in parallel so the page is one round-trip. A failing fetch
+  // falls back to zero — the dashboard shouldn't error out just because one
+  // module is quiet.
+  const [projectsRes, workersRes, membersRes, liveRes] = await Promise.all([
+    api.GET('/api/v1/projects', { params: { header }, cache: 'no-store' }),
+    api.GET('/api/v1/workers', { params: { header }, cache: 'no-store' }),
+    api.GET('/api/v1/members', { params: { header }, cache: 'no-store' }),
+    canSeeLive
+      ? api.GET('/api/v1/attendance/live', { params: { header }, cache: 'no-store' })
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const projects = projectsRes.data?.items ?? [];
+  const workers = workersRes.data?.items ?? [];
+  const members = membersRes.data?.items ?? [];
+  const live = liveRes.data ?? null;
+
+  const firstName = me.user.name.split(' ')[0] ?? me.user.name;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome, {firstName}</h1>
-          <p className="text-sm text-muted-foreground">
-            Here&apos;s your workforce at a glance. Numbers appear as each module is set up.
-          </p>
-        </div>
-        <p className="text-sm text-muted-foreground">{today()}</p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {STATS.map((s) => (
-          <StatCard
-            key={s.label}
-            label={s.label}
-            value={null}
-            hint={s.hint}
-            icon={s.icon}
-            tone={s.tone}
-          />
-        ))}
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-5">
-        <div className="lg:col-span-3">
-          <GettingStarted steps={steps} />
-        </div>
-
-        <div className="lg:col-span-2">
-          <Card className="h-full">
-            <CardHeader>
-              <CardTitle>Your companies</CardTitle>
-              <CardDescription>Every company you belong to.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ul className="divide-y">
-                {me.memberships.map((m) => (
-                  <li key={m.companyId} className="flex items-center gap-3 py-3">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <Building2 className="size-4" />
-                    </div>
-                    <span className="min-w-0 flex-1 truncate font-medium">{m.companyName}</span>
-                    {m.status !== 'active' && <Badge variant="outline">{m.status}</Badge>}
-                    <Badge variant="secondary">{ROLE_LABEL[m.role]}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </div>
+    <AdminDashboard
+      firstName={firstName}
+      today={today()}
+      role={current.role}
+      companyName={current.companyName}
+      companies={me.memberships}
+      workersByMonth={groupWorkersByMonth(workers)}
+      stats={{
+        projectsTotal: projects.length,
+        projectsActive: projects.filter((p) => p.status === 'active').length,
+        workersTotal: workers.length,
+        workersActive: workers.filter((w) => w.status === 'active').length,
+        teamTotal: members.length,
+        presentNow: live?.counts.in ?? null,
+        outToday: live?.counts.out ?? null,
+        notIn: live?.counts.notIn ?? null,
+        needsReview: live?.counts.needsReview ?? null,
+      }}
+    />
   );
+}
+
+/** Count worker joins per month for the last 12 months, in the order Jan→Dec slide. */
+function groupWorkersByMonth(workers: { joinedAt: string }[]): { label: string; count: number }[] {
+  const now = new Date();
+  const MONTHS = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  const buckets: { key: string; label: string; count: number }[] = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    buckets.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      label: MONTHS[d.getMonth()]!,
+      count: 0,
+    });
+  }
+  const byKey = new Map(buckets.map((b) => [b.key, b]));
+  for (const w of workers) {
+    const d = new Date(w.joinedAt);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const bucket = byKey.get(key);
+    if (bucket) bucket.count += 1;
+  }
+  return buckets.map(({ label, count }) => ({ label, count }));
 }

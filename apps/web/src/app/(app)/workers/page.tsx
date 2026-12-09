@@ -51,7 +51,8 @@ export default async function WorkersPage() {
     <div className="flex flex-col gap-6">
       {header}
       <WorkersTable
-        initialWorkers={data.items}
+        // openapi-typescript widens tuples/nullability; server already Zod-validated (D-099).
+        initialWorkers={data.items as unknown as import('@workforce/validators').Worker[]}
         companyId={current.companyId}
         companyCode={current.companySlug}
         canManage={current.role === 'admin'}

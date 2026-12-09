@@ -62,7 +62,11 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
           <CardDescription>Personal details and pay rate.</CardDescription>
         </CardHeader>
         <CardContent>
-          <WorkerProfileForm worker={worker} companyId={current.companyId} canEdit={canEdit} />
+          <WorkerProfileForm
+            worker={worker as unknown as import('@workforce/validators').Worker}
+            companyId={current.companyId}
+            canEdit={canEdit}
+          />
         </CardContent>
       </Card>
 

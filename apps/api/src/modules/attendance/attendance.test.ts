@@ -1,4 +1,18 @@
-import { attendanceEvents, attendanceRefusals, companies, eq, inArray, memberships, newId, projectMembers, projects, projectSites, shifts, users, workerProfiles } from '@workforce/db';
+import {
+  attendanceEvents,
+  attendanceRefusals,
+  companies,
+  eq,
+  inArray,
+  memberships,
+  newId,
+  projectMembers,
+  projects,
+  projectSites,
+  shifts,
+  users,
+  workerProfiles,
+} from '@workforce/db';
 import {
   attendanceEventSchema,
   attendanceLiveResponseSchema,

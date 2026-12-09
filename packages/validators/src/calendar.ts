@@ -60,7 +60,11 @@ const shiftFields = {
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
   graceMinutes: z.number().int().min(0).max(240),
-  halfDayMinutes: z.number().int().min(0).max(24 * 60),
+  halfDayMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60),
   weeklyOff: z
     .array(weekdaySchema)
     .max(6, 'At least one working day is needed')
