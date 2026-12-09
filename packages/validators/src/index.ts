@@ -1,4 +1,5 @@
 export * from './companies.ts';
+export * from './documents.ts';
 export * from './errors.ts';
 export * from './health.ts';
 export * from './invitations.ts';
@@ -8,4 +9,5 @@ export * from './project_members.ts';
 export * from './project_sites.ts';
 export * from './projects.ts';
 export * from './tenant.ts';
+export * from './uploads.ts';
 export * from './workers.ts';

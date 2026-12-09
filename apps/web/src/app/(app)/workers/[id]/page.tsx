@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { WorkerDocumentsPanel } from '@/components/workers/worker-documents-panel';
 import { WorkerProfileForm } from '@/components/workers/worker-profile-form';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,10 +19,14 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
 
   const { id } = await params;
   const api = await getServerApi();
-  const { data: worker, response } = await api.GET('/api/v1/workers/{id}', {
+  const request = {
     params: { header: { 'x-company-id': current.companyId }, path: { id } },
     cache: 'no-store',
-  });
+  } as const;
+  const [{ data: worker, response }, { data: documents }] = await Promise.all([
+    api.GET('/api/v1/workers/{id}', request),
+    api.GET('/api/v1/workers/{id}/documents', request),
+  ]);
   if (response.status === 404 || !worker) notFound();
 
   const canEdit = current.role === 'admin';
@@ -54,14 +59,19 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
       <Card>
         <CardHeader>
           <CardTitle>Profile</CardTitle>
-          <CardDescription>
-            Personal details and pay rate. KYC documents and skills come in later S2 steps.
-          </CardDescription>
+          <CardDescription>Personal details and pay rate.</CardDescription>
         </CardHeader>
         <CardContent>
           <WorkerProfileForm worker={worker} companyId={current.companyId} canEdit={canEdit} />
         </CardContent>
       </Card>
+
+      <WorkerDocumentsPanel
+        workerId={worker.id}
+        companyId={current.companyId}
+        canEdit={canEdit}
+        initialDocuments={documents?.items ?? []}
+      />
     </div>
   );
 }

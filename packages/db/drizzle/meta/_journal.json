@@ -71,6 +71,13 @@
       "when": 1796715054365,
       "tag": "0009_projects_color",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796801637489,
+      "tag": "0010_documents",
+      "breakpoints": true
     }
   ]
 }

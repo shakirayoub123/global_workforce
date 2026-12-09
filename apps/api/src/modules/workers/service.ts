@@ -88,7 +88,8 @@ export async function listWorkers(tenant: Tenant): Promise<Worker[]> {
   return rows.map(toWorker);
 }
 
-async function findWorker(tx: Tx, id: string): Promise<WorkerRow> {
+/** The worker with this membership id in the transaction's company, or a 404. */
+export async function findWorker(tx: Tx, id: string): Promise<WorkerRow> {
   const [row] = await selectWorkers(tx).where(
     and(eq(memberships.id, id), eq(memberships.role, 'worker'), isNull(memberships.deletedAt)),
   );

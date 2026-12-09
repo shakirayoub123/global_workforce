@@ -12,6 +12,10 @@ import { membersRoutes } from './modules/members/routes.ts';
 import { projectMembersRoutes } from './modules/projects/members/routes.ts';
 import { projectsRoutes } from './modules/projects/routes.ts';
 import { projectSitesRoutes } from './modules/projects/sites/routes.ts';
+import { localDiskStorage, LOCAL_STORAGE_PATH } from './lib/storage.ts';
+import { localStorageRoutes } from './modules/storage/local-routes.ts';
+import { uploadsRoutes } from './modules/uploads/routes.ts';
+import { workerDocumentsRoutes } from './modules/workers/documents/routes.ts';
 import { workersRoutes } from './modules/workers/routes.ts';
 
 export const API_PREFIX = '/api/v1';
@@ -43,7 +47,12 @@ app.route(`${API_PREFIX}/health`, healthRoutes);
 app.route(`${API_PREFIX}/me`, meRoutes);
 app.route(`${API_PREFIX}/companies`, companiesRoutes);
 app.route(`${API_PREFIX}/members`, membersRoutes);
+// /workers/{id}/documents first, like the project sub-routers below.
+app.route(`${API_PREFIX}/workers`, workerDocumentsRoutes);
 app.route(`${API_PREFIX}/workers`, workersRoutes);
+app.route(`${API_PREFIX}/uploads`, uploadsRoutes);
+// Development and tests only (STORAGE_DRIVER=local): stands in for R2. Not in the OpenAPI document.
+if (localDiskStorage) app.route(LOCAL_STORAGE_PATH, localStorageRoutes(localDiskStorage));
 // Sub-routers (same prefix) handle /projects/{id}/members and /sites; mount
 // them first so routes under /{id}/... are matched before the generic ones.
 app.route(`${API_PREFIX}/projects`, projectMembersRoutes);

@@ -99,8 +99,20 @@ function Install-Db {
     & $Tar -xf $zip -C $tmp
     if ($LASTEXITCODE -ne 0) { throw 'Extracting PostGIS failed' }
     $bundle = Join-Path $tmp $PostgisName
+    # Never overwrite PostgreSQL's own files. The bundle ships its own builds of DLLs that
+    # PostgreSQL already has (libcurl, libssl, libcrypto, zlib1, ...), and its libcurl.dll
+    # needs libnghttp2 and libbrotli DLLs that it doesn't put in bin, so CREATE EXTENSION
+    # postgis fails with "could not load library postgis-3.dll". PostGIS works with
+    # PostgreSQL's versions of these DLLs.
     foreach ($dir in 'bin', 'lib', 'share') {
-      Copy-Item -Path "$bundle\$dir\*" -Destination (Join-Path $PgHome $dir) -Recurse -Force
+      $src = Join-Path $bundle $dir
+      Get-ChildItem -Path $src -Recurse -File | ForEach-Object {
+        $dest = Join-Path (Join-Path $PgHome $dir) $_.FullName.Substring($src.Length + 1)
+        if (-not (Test-Path $dest)) {
+          New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+          Copy-Item -LiteralPath $_.FullName -Destination $dest
+        }
+      }
     }
     Remove-Item -Recurse -Force $tmp
   }

@@ -98,6 +98,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-up, sign-in and GET /api/v1/me'
         companySlug: `acme-${run}`,
         role: 'admin',
         status: 'active',
+        employeeCode: null,
       },
     ]);
   });
