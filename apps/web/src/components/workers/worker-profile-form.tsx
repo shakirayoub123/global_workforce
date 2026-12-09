@@ -1,6 +1,6 @@
 'use client';
 
-import type { Worker, WorkerPayType } from '@workforce/validators';
+import type { Shift, Worker, WorkerPayType } from '@workforce/validators';
 import { Check } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { FormError } from '@/components/auth/form-error';
@@ -12,6 +12,8 @@ import { paiseToRupeesInput, payTypeLabel, rupeesToPaise } from '@/lib/money';
 
 const PAY_TYPES: WorkerPayType[] = ['daily', 'monthly'];
 
+const shiftLabel = (s: Shift) => `${s.name}, ${s.startTime}–${s.endTime}`;
+
 type Draft = {
   phone: string;
   dateOfBirth: string;
@@ -20,6 +22,8 @@ type Draft = {
   rateRupees: string;
   emergencyContactName: string;
   emergencyContactPhone: string;
+  /** '' = the company's default shift. */
+  shiftId: string;
 };
 
 function toDraft(worker: Worker): Draft {
@@ -31,19 +35,26 @@ function toDraft(worker: Worker): Draft {
     rateRupees: paiseToRupeesInput(worker.profile.rateMinor),
     emergencyContactName: worker.profile.emergencyContactName ?? '',
     emergencyContactPhone: worker.profile.emergencyContactPhone ?? '',
+    shiftId: worker.profile.shiftId ?? '',
   };
 }
+
+const selectClass =
+  'flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-xs transition-colors file:text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Admin edits one worker's profile. Everything is read-only for managers. */
 export function WorkerProfileForm({
   worker,
   companyId,
   canEdit,
+  shifts,
 }: {
   worker: Worker;
   companyId: string;
   canEdit: boolean;
+  shifts: Shift[];
 }) {
+  const defaultShift = shifts.find((s) => s.isDefault);
   const [current, setCurrent] = useState(worker);
   const [draft, setDraft] = useState<Draft>(() => toDraft(worker));
   const [pending, setPending] = useState(false);
@@ -83,6 +94,7 @@ export function WorkerProfileForm({
           rateMinor,
           emergencyContactName: draft.emergencyContactName.trim() || null,
           emergencyContactPhone: draft.emergencyContactPhone.trim() || null,
+          shiftId: draft.shiftId || null,
         },
       });
       if (data) {
@@ -143,7 +155,7 @@ export function WorkerProfileForm({
             disabled={!canEdit}
             value={draft.payType}
             onChange={(e) => set('payType', e.target.value as WorkerPayType)}
-            className="flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-xs transition-colors file:text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className={selectClass}
           >
             {PAY_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -165,6 +177,24 @@ export function WorkerProfileForm({
             onChange={(e) => set('rateRupees', e.target.value.replace(/[^\d.]/g, ''))}
             placeholder="e.g. 750 or 25000"
           />
+        </Field>
+        <Field label="Shift" htmlFor="shift">
+          <select
+            id="shift"
+            disabled={!canEdit}
+            value={draft.shiftId}
+            onChange={(e) => set('shiftId', e.target.value)}
+            className={selectClass}
+          >
+            <option value="">
+              Company default{defaultShift ? ` (${shiftLabel(defaultShift)})` : ''}
+            </option>
+            {shifts.map((s) => (
+              <option key={s.id} value={s.id}>
+                {shiftLabel(s)}
+              </option>
+            ))}
+          </select>
         </Field>
       </section>
 

@@ -125,8 +125,14 @@ export const holidaySchema = z
 export type Holiday = z.infer<typeof holidaySchema>;
 
 export const holidayListResponseSchema = z
-  .object({ items: z.array(holidaySchema) })
+  .object({
+    /** The year listed (the one asked for, or this year in the company's time zone). */
+    year: z.number().int(),
+    items: z.array(holidaySchema),
+  })
   .meta({ id: 'HolidayList' });
+
+export type HolidayListResponse = z.infer<typeof holidayListResponseSchema>;
 
 export const holidayListQuerySchema = z.object({
   /** Calendar year; defaults to the current year in the company's time zone. */

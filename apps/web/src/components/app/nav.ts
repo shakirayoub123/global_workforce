@@ -53,7 +53,7 @@ export const navGroups: NavGroup[] = [
     label: 'Company',
     items: [
       { title: 'Team', icon: UsersRound, url: '/team', roles: STAFF },
-      { title: 'Settings', icon: Settings, roles: STAFF },
+      { title: 'Settings', icon: Settings, url: '/settings', roles: STAFF },
     ],
   },
 ];

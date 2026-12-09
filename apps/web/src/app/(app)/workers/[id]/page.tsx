@@ -23,9 +23,13 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
     params: { header: { 'x-company-id': current.companyId }, path: { id } },
     cache: 'no-store',
   } as const;
-  const [{ data: worker, response }, { data: documents }] = await Promise.all([
+  const [{ data: worker, response }, { data: documents }, { data: shiftList }] = await Promise.all([
     api.GET('/api/v1/workers/{id}', request),
     api.GET('/api/v1/workers/{id}/documents', request),
+    api.GET('/api/v1/shifts', {
+      params: { header: { 'x-company-id': current.companyId } },
+      cache: 'no-store',
+    }),
   ]);
   if (response.status === 404 || !worker) notFound();
 
@@ -59,13 +63,14 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
       <Card>
         <CardHeader>
           <CardTitle>Profile</CardTitle>
-          <CardDescription>Personal details and pay rate.</CardDescription>
+          <CardDescription>Personal details, pay rate and shift.</CardDescription>
         </CardHeader>
         <CardContent>
           <WorkerProfileForm
             worker={worker as unknown as import('@workforce/validators').Worker}
             companyId={current.companyId}
             canEdit={canEdit}
+            shifts={shiftList?.items ?? []}
           />
         </CardContent>
       </Card>

@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.ts';
 import { attendanceRoutes } from './modules/attendance/routes.ts';
 import { companiesRoutes } from './modules/companies/routes.ts';
 import { healthRoutes } from './modules/health/routes.ts';
+import { holidaysRoutes } from './modules/holidays/routes.ts';
 import { invitationLinkRoutes, invitationsRoutes } from './modules/invitations/routes.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { membersRoutes } from './modules/members/routes.ts';
@@ -14,6 +15,7 @@ import { projectMembersRoutes } from './modules/projects/members/routes.ts';
 import { projectsRoutes } from './modules/projects/routes.ts';
 import { projectSitesRoutes } from './modules/projects/sites/routes.ts';
 import { localDiskStorage, LOCAL_STORAGE_PATH } from './lib/storage.ts';
+import { shiftsRoutes } from './modules/shifts/routes.ts';
 import { localStorageRoutes } from './modules/storage/local-routes.ts';
 import { uploadsRoutes } from './modules/uploads/routes.ts';
 import { workerDocumentsRoutes } from './modules/workers/documents/routes.ts';
@@ -53,6 +55,8 @@ app.route(`${API_PREFIX}/workers`, workerDocumentsRoutes);
 app.route(`${API_PREFIX}/workers`, workersRoutes);
 app.route(`${API_PREFIX}/uploads`, uploadsRoutes);
 app.route(`${API_PREFIX}/attendance`, attendanceRoutes);
+app.route(`${API_PREFIX}/shifts`, shiftsRoutes);
+app.route(`${API_PREFIX}/holidays`, holidaysRoutes);
 // Development and tests only (STORAGE_DRIVER=local): stands in for R2. Not in the OpenAPI document.
 if (localDiskStorage) app.route(LOCAL_STORAGE_PATH, localStorageRoutes(localDiskStorage));
 // Sub-routers (same prefix) handle /projects/{id}/members and /sites; mount

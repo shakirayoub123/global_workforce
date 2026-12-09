@@ -4,6 +4,35 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S4, Step 1: Shifts and holidays
+
+### D-133 S4 in four steps
+
+The S4 line ("Shifts, holidays, daily attendance job, regularisation, leave + approvals"; done when "Late/absent correct for a test month") ships as:
+
+- S4.1: shifts and the holiday calendar (this step).
+- S4.2: `attendance_days` computed from events, shifts and holidays (present / late / half day / absent / off / holiday), a nightly job, `GET /attendance/days`, and "late" on the live board. Includes the test month.
+- S4.3: regularisation: worker asks, manager decides, the day is recomputed.
+- S4.4: leave types, balances, requests and approvals (manager first, admin fallback); leave days show as `leave`.
+
+### D-134 Shifts: same-day only, one default per company
+
+A shift has a local start and end time, grace minutes (default 10), a half-day mark in minutes (default 240: any work below it is a half day), and weekly off days as ISO weekdays (default Sunday). End must be after start. Overnight shifts would clash with D-118, where check-in state is per local calendar day, so they wait for a customer who needs them. Exactly one shift per company is the default (partial unique index). Every new company gets "General" 09:00–18:00, and migration 0014 adds it to existing companies. The first shift ever created also becomes the default. The default can't be deleted (409 `DEFAULT_SHIFT`). Deleting another shift moves its workers to the default. Admins manage shifts; managers can read them.
+
+### D-135 A worker's shift lives on their profile
+
+`worker_profiles.shift_id` is nullable, and null means "the company default", so changing the default moves everyone who hasn't been given a specific shift. It is set through the existing `PUT /workers/{id}/profile`, which returns 404 for a shift of another company. No shift rosters or rotations yet: one shift per worker until a customer needs more.
+
+### D-136 Holidays: one per date, whole company
+
+`holidays` is a date and a name, unique per company and date among live rows; deleting a holiday frees its date. `GET /holidays?year=` defaults to this year in the company's time zone and returns the year it used, so the web app doesn't guess the time zone. Everyone in the company can read the calendar (workers will see it on theirs); only admins change it. Holidays per site or state can come later.
+
+### D-137 Web: Settings page
+
+The sidebar's Settings item now opens `/settings` with Shifts (add, edit, make default, delete; weekly off as day toggles; half day entered in hours) and Holidays (year arrows, add by date and name, remove). The worker profile gets a Shift select whose empty option is "Company default (…)".
+
+---
+
 ## 2026-12-09 — Sprint S3, Step 4: Live board for managers
 
 ### D-129 Refused outside-fence attempts are logged in `attendance_refusals`

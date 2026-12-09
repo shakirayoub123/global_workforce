@@ -13,6 +13,7 @@ import type { UpdateWorkerProfileRequest, Worker } from '@workforce/validators';
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
 import type { Tenant } from '../../lib/tenant.ts';
+import { findShift } from '../shifts/service.ts';
 
 const workerColumns = {
   id: memberships.id,
@@ -122,6 +123,10 @@ export async function updateWorkerProfile(
       patch.emergencyContactName = change.emergencyContactName ?? null;
     if ('emergencyContactPhone' in change)
       patch.emergencyContactPhone = change.emergencyContactPhone ?? null;
+    if ('shiftId' in change) {
+      if (change.shiftId) await findShift(tx, change.shiftId); // 404 for another company's
+      patch.shiftId = change.shiftId ?? null;
+    }
     await tx.update(workerProfiles).set(patch).where(eq(workerProfiles.membershipId, id));
     return toWorker(await findWorker(tx, id));
   });

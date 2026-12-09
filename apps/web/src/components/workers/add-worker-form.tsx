@@ -358,9 +358,9 @@ function toWorkerFallback(
       address: null,
       payType: profile.payType,
       rateMinor: profile.rateMinor ?? '0',
+      shiftId: null,
       emergencyContactName: null,
       emergencyContactPhone: null,
-      shiftId: null,
     },
   };
 }
