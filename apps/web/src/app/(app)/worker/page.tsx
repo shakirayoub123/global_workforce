@@ -36,6 +36,7 @@ export default async function WorkerPage() {
       firstName={firstName ?? me.user.name}
       companyName={current.companyName}
       companyId={current.companyId}
+      userId={me.user.id}
       employeeCode={current.employeeCode ?? null}
       today={today()}
       attendance={attendance}

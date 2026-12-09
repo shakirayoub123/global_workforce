@@ -88,9 +88,7 @@ export function CheckInCard({
 
   // What the worker sees includes events still waiting on the phone.
   const lastQueued = queued.at(-1);
-  const checkedIn = lastQueued
-    ? lastQueued.type === 'check_in'
-    : attendance.state === 'checked_in';
+  const checkedIn = lastQueued ? lastQueued.type === 'check_in' : attendance.state === 'checked_in';
   const openProjectId = lastQueued
     ? lastQueued.type === 'check_in'
       ? lastQueued.body.projectId
@@ -135,18 +133,27 @@ export function CheckInCard({
 
   // Send the queue on open, when the network comes back, and every 30 s.
   useEffect(() => {
-    void syncNow();
+    const first = window.setTimeout(() => void syncNow(), 0);
     const onOnline = () => void syncNow();
     window.addEventListener('online', onOnline);
     const timer = window.setInterval(() => void syncNow(), RETRY_MS);
     return () => {
+      window.clearTimeout(first);
       window.removeEventListener('online', onOnline);
       window.clearInterval(timer);
     };
   }, [syncNow]);
 
   async function queue(body: AttendanceRequest, photo: Blob | null) {
-    await saveQueued({ clientId: body.clientId, userId, companyId, type, body, photo, queuedAt: Date.now() });
+    await saveQueued({
+      clientId: body.clientId,
+      userId,
+      companyId,
+      type,
+      body,
+      photo,
+      queuedAt: Date.now(),
+    });
     setQueued(await listQueued(userId, companyId));
     setNotice({
       kind: 'queued',
@@ -185,7 +192,11 @@ export function CheckInCard({
       }
     } catch (err) {
       if (isNetworkError(err)) await queue(body, photo);
-      else setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Something went wrong' });
+      else
+        setNotice({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Something went wrong',
+        });
     } finally {
       setPhase('idle');
     }
@@ -214,7 +225,10 @@ export function CheckInCard({
       photo = await shrinkPhoto(file);
     } catch (err) {
       setPhase('idle');
-      setNotice({ kind: 'error', text: err instanceof Error ? err.message : 'Could not read the photo' });
+      setNotice({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Could not read the photo',
+      });
       return;
     }
     await finish(photo);
@@ -379,7 +393,9 @@ export function CheckInCard({
                   )}
                 />
                 {e.type === 'check_in' ? 'In' : 'Out'} · {e.siteName ?? e.projectName}
-                {e.hasSelfie && <Camera className="size-3.5 text-neutral-500" aria-label="selfie" />}
+                {e.hasSelfie && (
+                  <Camera className="size-3.5 text-neutral-500" aria-label="selfie" />
+                )}
               </span>
               <span className="font-mono text-neutral-300 tabular-nums">{time(e.capturedAt)}</span>
             </li>

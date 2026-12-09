@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S3, Step 3: Offline sync and rate limits
+
+### D-125 `POST /attendance/sync`: a batch, each event judged on its own
+
+Up to 50 events (`SYNC_MAX_EVENTS`) with `type` plus the same body as check-in/check-out. The server sorts them by `capturedAt` and runs each through the same `recordAttendance` as the live endpoints, so the geofence, 48 h window, clock-skew and state rules are identical online and offline. Each result is `created`, `duplicate` (that `clientId` is already stored: the phone sent it before but lost the answer) or `rejected` with the `{ code, message }` a live call would have returned. One bad event doesn't fail the batch; only a malformed request (empty, over 50) is a 400. Unexpected errors (5xx) still fail the whole call so the phone keeps everything and retries.
+
+### D-126 Per-user rate limits on attendance writes
+
+`middleware/rate-limit.ts`: a fixed window per user and limit name, kept in memory. Check-in/check-out share 30 per minute; sync 10 per minute. Over the limit is 429 `RATE_LIMITED` with `Retry-After`. In-memory is enough while the API is one process; with several instances it moves to Valkey (already in the stack, plan §3) without changing the routes. Off under `NODE_ENV=test` unless a test turns it on.
+
+### D-127 The offline queue lives in IndexedDB, tagged with user and company
+
+`apps/web/src/lib/attendance-queue.ts`. When a check-in fails with no answer from the server (fetch `TypeError`) or a 5xx, the event and its shrunk selfie are saved in IndexedDB and shown as "waiting to send". The phone retries on load, on the `online` event, every 30 s and on "Send now". Photos go first, then one sync call. A photo the server refuses is dropped but the attendance is kept. Each item carries `userId` and `companyId` and is only ever sent by that same sign-in, so on a shared phone one worker's event is never sent as another's. While anything is queued, new events are queued too, so the day's order stays right. No library: the IndexedDB code is ~50 lines.
+
+### D-128 A small hand-written service worker, production only
+
+`public/sw.js` serves `/worker` network-first (the last good copy offline) and `/_next/static` cache-first, and never touches `/api`. It is enough for the worker home to open with no signal and queue a check-in. We didn't add Serwist/Workbox: one fixed page does not need precache manifests, and it would be a new build plugin. Registered only in production builds (a cached page would hide changes in `next dev`). `/sw.js` is served `no-store` so fixes reach phones. Sign-out deletes the `wf-pages*` caches. `app/manifest.ts` and two generated icons make the app installable, opening at `/worker`.
+
+---
+
 ## 2026-12-09 — Sprint S3, Step 2: Selfie with check-in
 
 ### D-121 Upload purpose `selfie`, scoped to the worker

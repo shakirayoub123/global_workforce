@@ -41,7 +41,11 @@ export function rateLimit(options: {
     w.count += 1;
     if (w.count > options.limit) {
       c.header('Retry-After', String(Math.ceil((w.resetAt - now) / 1000)));
-      throw new ApiError(429, ErrorCode.RATE_LIMITED, 'Too many requests. Wait a minute and try again.');
+      throw new ApiError(
+        429,
+        ErrorCode.RATE_LIMITED,
+        'Too many requests. Wait a minute and try again.',
+      );
     }
     await next();
   });

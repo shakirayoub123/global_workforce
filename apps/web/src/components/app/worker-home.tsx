@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { ServiceWorker } from '@/components/app/service-worker';
 import { CheckInCard } from '@/components/attendance/check-in-card';
 import { signOut } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
@@ -25,6 +26,7 @@ export function WorkerHome({
   firstName,
   companyName,
   companyId,
+  userId,
   employeeCode,
   today,
   attendance,
@@ -33,6 +35,7 @@ export function WorkerHome({
   firstName: string;
   companyName: string;
   companyId: string;
+  userId: string;
   employeeCode: string | null;
   today: string;
   attendance: MyAttendanceResponse | null;
@@ -57,7 +60,7 @@ export function WorkerHome({
           state={attendance?.state ?? null}
         >
           {attendance ? (
-            <CheckInCard attendance={attendance} companyId={companyId} />
+            <CheckInCard attendance={attendance} companyId={companyId} userId={userId} />
           ) : (
             <p className="text-sm text-red-300">Could not load attendance. Pull to refresh.</p>
           )}
@@ -66,6 +69,7 @@ export function WorkerHome({
         <WeekStrip now={now} />
         <SignOut firstName={firstName} />
       </div>
+      <ServiceWorker />
     </div>
   );
 }
@@ -292,6 +296,14 @@ function SignOut({ firstName }: { firstName: string }) {
     setPending(true);
     try {
       await signOut();
+      // Drop cached pages so the next person on a shared phone never sees this worker's data.
+      // The offline queue stays: it is tagged with this user and only their next sign-in sends it.
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter((k) => k.startsWith('wf-pages')).map((k) => caches.delete(k)),
+        );
+      }
       router.replace('/login');
       router.refresh();
     } catch {
