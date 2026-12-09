@@ -9,5 +9,6 @@ export * from './invitations.ts';
 export * from './memberships.ts';
 export * from './project_members.ts';
 export * from './projects.ts';
+export * from './regularizations.ts';
 export * from './users.ts';
 export * from './worker_profiles.ts';

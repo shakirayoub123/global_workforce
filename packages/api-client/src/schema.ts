@@ -2708,6 +2708,373 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/regularizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List attendance fix requests
+         * @description Workers see their own; admins and managers everyone’s (or one worker’s). Open ones first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["RegularizationStatus"];
+                    workerId?: string;
+                };
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Requests */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RegularizationList"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Ask to fix a day (worker) or fix it directly (staff)
+         * @description A past day, with the real check-in and/or check-out time (local "HH:MM") and a reason. Workers: up to 30 days back, one open request per day (409 `PENDING_EXISTS`); it waits for a manager. Admins and managers: pass `workerId`; the fix is approved at once.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateRegularizationRequest"];
+                };
+            };
+            responses: {
+                /** @description The request */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Regularization"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Request is valid but breaks a business rule */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regularizations/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject a fix request
+         * @description Admins and managers. A rejection needs a note for the worker. Approving recomputes the day.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path: {
+                    /** @description Regularization id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegularizationDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description The decided request */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Regularization"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/regularizations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw your open fix request
+         * @description Workers, for their own pending requests.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path: {
+                    /** @description Regularization id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The cancelled request */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Regularization"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/members": {
         parameters: {
             query?: never;
@@ -4435,6 +4802,7 @@ export interface components {
             lateMinutes: number;
             overtimeMinutes: number;
             missingCheckOut: boolean;
+            regularized: boolean;
             /** Format: date-time */
             computedAt: string;
         };
@@ -4603,6 +4971,50 @@ export interface components {
             /** Format: date */
             date: string;
             name: string;
+        };
+        RegularizationList: {
+            items: components["schemas"]["Regularization"][];
+        };
+        Regularization: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workerId: string;
+            workerName: string;
+            employeeCode: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            checkInAt: string | null;
+            /** Format: date-time */
+            checkOutAt: string | null;
+            reason: string;
+            status: components["schemas"]["RegularizationStatus"];
+            requestedByName: string;
+            byStaff: boolean;
+            decidedByName: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+            dayStatus: components["schemas"]["DayStatus"] & (string | null);
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        RegularizationStatus: "pending" | "approved" | "rejected" | "cancelled";
+        CreateRegularizationRequest: {
+            /** Format: date */
+            date: string;
+            checkIn?: components["schemas"]["TimeOfDay"];
+            checkOut?: components["schemas"]["TimeOfDay"];
+            reason: string;
+            /** Format: uuid */
+            workerId?: string;
+        };
+        RegularizationDecisionRequest: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+            note?: string;
         };
         ProjectMemberList: {
             items: components["schemas"]["ProjectMember"][];

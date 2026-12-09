@@ -113,6 +113,13 @@
       "when": 1796811776690,
       "tag": "0015_attendance_days",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796812731851,
+      "tag": "0016_regularizations",
+      "breakpoints": true
     }
   ]
 }

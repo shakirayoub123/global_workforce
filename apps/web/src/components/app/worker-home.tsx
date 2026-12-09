@@ -10,6 +10,7 @@ import {
   TimerReset,
   type LucideIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { ServiceWorker } from '@/components/app/service-worker';
@@ -174,6 +175,7 @@ type Tile = {
   value: string;
   caption: string;
   sprint: string;
+  href?: string;
 };
 
 const TILES: Tile[] = [
@@ -193,7 +195,13 @@ function BentoGrid({ workedMinutesToday }: { workedMinutesToday: number }) {
   const hours = Math.floor(workedMinutesToday / 60);
   const minutes = String(workedMinutesToday % 60).padStart(2, '0');
   const tiles: Tile[] = [
-    { ...TILES[0]!, value: `${hours}:${minutes}`, caption: 'Worked today', sprint: '' },
+    {
+      ...TILES[0]!,
+      value: `${hours}:${minutes}`,
+      caption: 'Worked today · see your days',
+      sprint: '',
+      href: '/worker/attendance',
+    },
     ...TILES.slice(1),
   ];
   return (
@@ -211,9 +219,24 @@ function BentoGrid({ workedMinutesToday }: { workedMinutesToday: number }) {
   );
 }
 
-function BentoTile({ title, icon: Icon, value, caption, sprint }: Tile) {
+function BentoTile({ title, icon: Icon, value, caption, sprint, href }: Tile) {
+  const className =
+    'relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-white/5 bg-[#111113] p-4 sm:p-5';
+  const body = (
+    <TileBody title={title} icon={Icon} value={value} caption={caption} sprint={sprint} />
+  );
+  return href ? (
+    <Link href={href} className={cn(className, 'transition hover:bg-[#151518]')}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className}>{body}</div>
+  );
+}
+
+function TileBody({ title, icon: Icon, value, caption, sprint }: Tile) {
   return (
-    <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-white/5 bg-[#111113] p-4 sm:p-5">
+    <>
       <div className="flex items-start justify-between">
         <div className="grid size-10 place-items-center rounded-xl bg-white/5 text-neutral-300">
           <Icon className="size-5" strokeWidth={1.75} />
@@ -231,7 +254,7 @@ function BentoTile({ title, icon: Icon, value, caption, sprint }: Tile) {
         <p className="text-sm font-semibold text-neutral-200">{title}</p>
         <p className="text-xs text-neutral-500">{caption}</p>
       </div>
-    </div>
+    </>
   );
 }
 

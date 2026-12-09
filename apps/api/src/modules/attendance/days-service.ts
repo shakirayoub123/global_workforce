@@ -11,6 +11,7 @@ import {
   isNull,
   lte,
   memberships,
+  regularizationRequests,
   shifts,
   sql,
   withTenant,
@@ -31,10 +32,11 @@ import {
   datesBetween,
   localDate,
   type DayEvent,
+  type DayOverride,
   type DayShift,
 } from './days.ts';
 
-async function companyTimezone(tx: Tx, companyId: string): Promise<string> {
+export async function companyTimezone(tx: Tx, companyId: string): Promise<string> {
   const [company] = await tx
     .select({ timezone: companies.timezone })
     .from(companies)
@@ -152,6 +154,33 @@ export async function recomputeDays(
     events.set(key, list);
   }
 
+  // Approved fixes; the latest decision wins when a day was fixed more than once.
+  const fixRows = await tx
+    .select({
+      userId: regularizationRequests.userId,
+      date: regularizationRequests.date,
+      checkInAt: regularizationRequests.checkInAt,
+      checkOutAt: regularizationRequests.checkOutAt,
+    })
+    .from(regularizationRequests)
+    .where(
+      and(
+        eq(regularizationRequests.status, 'approved'),
+        isNull(regularizationRequests.deletedAt),
+        gte(regularizationRequests.date, range.from),
+        lte(regularizationRequests.date, to),
+        inArray(
+          regularizationRequests.userId,
+          workers.map((w) => w.userId),
+        ),
+      ),
+    )
+    .orderBy(asc(regularizationRequests.decidedAt));
+  const fixes = new Map<string, DayOverride>();
+  for (const f of fixRows) {
+    fixes.set(`${f.userId}|${f.date}`, { checkIn: f.checkInAt, checkOut: f.checkOutAt });
+  }
+
   const rows = [];
   for (const w of workers) {
     const start = w.joinedOn > range.from ? w.joinedOn : range.from;
@@ -163,6 +192,7 @@ export async function recomputeDays(
         isHoliday: offDays.has(date),
         events: events.get(`${w.userId}|${date}`) ?? [],
         now,
+        override: fixes.get(`${w.userId}|${date}`) ?? null,
       });
       rows.push({
         companyId,
@@ -191,6 +221,7 @@ export async function recomputeDays(
           lateMinutes: sql`excluded.late_minutes`,
           overtimeMinutes: sql`excluded.overtime_minutes`,
           missingCheckOut: sql`excluded.missing_check_out`,
+          regularized: sql`excluded.regularized`,
           computedAt: sql`excluded.computed_at`,
           updatedAt: sql`now()`,
         },
@@ -284,6 +315,7 @@ export async function getAttendanceDays(
         lateMinutes: attendanceDays.lateMinutes,
         overtimeMinutes: attendanceDays.overtimeMinutes,
         missingCheckOut: attendanceDays.missingCheckOut,
+        regularized: attendanceDays.regularized,
         computedAt: attendanceDays.computedAt,
       })
       .from(attendanceDays)

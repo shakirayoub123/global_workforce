@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S4, Step 3: Regularisation
+
+### D-142 A fix replaces the day's times as one span; raw events stay untouched
+
+A request (`regularization_requests`) carries a corrected check-in, check-out, or both, as local "HH:MM" on a past date. When approved, `computeDay` replaces that day's events with a single span: the fix's in time (else the first recorded check-in) to the fix's out time (else the last recorded check-out). The append-only `attendance_events` are never changed, so the original record stays as evidence. The day is recomputed at once and marked `regularized`. If several fixes for one day are approved, the latest decision wins.
+
+Breaks inside the span are lost when a fix applies; that is accepted, because a fix is for a forgotten check-in or check-out, not for editing breaks.
+
+### D-143 Who may ask, and for which days
+
+- **Workers** ask for their own days only, from the past 30 days (`REGULARIZATION_WINDOW_DAYS`), never today or the future, never before they joined. A request that only sets a check-out needs a recorded check-in that day, and a fix may not move the check-out before or the check-in after the recorded events. One pending request per worker per day (a partial unique index); a worker may withdraw a pending request.
+- **Admins and managers** decide any pending request in the company (no per-project manager scope yet; that comes with team scoping). A rejection must carry a note for the worker.
+- **Staff fixing a day directly** (with `workerId`) creates a request that is approved at once, by them, for any past day. The worker sees who fixed it.
+
+### D-144 Screens
+
+Workers get `/worker/attendance` (last 30 days, ask to fix, their requests), opened from the Timesheet tile. Staff get `/attendance/requests` (pending with approve or reject-with-note, a "Fix a day" form, recent decisions), linked from the live board with the pending count.
+
+---
+
 ## 2026-12-09 — Sprint S4, Step 2: Attendance days
 
 ### D-138 How a day is judged

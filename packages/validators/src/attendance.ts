@@ -186,6 +186,8 @@ export const attendanceDaySchema = z
     overtimeMinutes: z.number().int().min(0),
     /** A check-in was never closed by a check-out; regularisation can fix it. */
     missingCheckOut: z.boolean(),
+    /** An approved regularisation set this day's times. */
+    regularized: z.boolean(),
     computedAt: z.iso.datetime(),
   })
   .meta({ id: 'AttendanceDay' });

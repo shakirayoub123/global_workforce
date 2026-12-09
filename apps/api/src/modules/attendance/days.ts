@@ -27,6 +27,7 @@ export type ComputedDay = {
   lateMinutes: number;
   overtimeMinutes: number;
   missingCheckOut: boolean;
+  regularized: boolean;
 };
 
 const DAY_MS = 86_400_000;
@@ -114,7 +115,39 @@ export function computeDay(input: {
   events: DayEvent[];
   /** Instant to count an open check-in up to while the day is still running. */
   now: Date;
+  /** An approved regularisation's times (S4.3). */
+  override?: DayOverride | null;
 }): ComputedDay {
+  const events = input.override ? overriddenEvents(input.events, input.override) : input.events;
+  return { ...judgeDay({ ...input, events }), regularized: !!input.override };
+}
+
+export type DayOverride = { checkIn: Date | null; checkOut: Date | null };
+
+/**
+ * An approved fix replaces the day with one span: its check-in (else the first recorded
+ * one) to its check-out (else the last recorded one, if the day ended checked out).
+ * Breaks between several recorded pairs are not kept on a fixed day.
+ */
+export function overriddenEvents(events: DayEvent[], fix: DayOverride): DayEvent[] {
+  const checkIn = fix.checkIn ?? events.find((e) => e.type === 'check_in')?.capturedAt ?? null;
+  if (!checkIn) return [];
+  const recordedOut =
+    events.at(-1)?.type === 'check_out' ? (events.at(-1)?.capturedAt ?? null) : null;
+  const checkOut = fix.checkOut ?? recordedOut;
+  const out: DayEvent[] = [{ type: 'check_in', capturedAt: checkIn }];
+  if (checkOut && checkOut > checkIn) out.push({ type: 'check_out', capturedAt: checkOut });
+  return out;
+}
+
+function judgeDay(input: {
+  date: string;
+  timezone: string;
+  shift: DayShift | null;
+  isHoliday: boolean;
+  events: DayEvent[];
+  now: Date;
+}): Omit<ComputedDay, 'regularized'> {
   const { date, timezone, shift, events } = input;
   const dayType = dayTypeOf(date, shift, input.isHoliday);
   const firstIn = events.find((e) => e.type === 'check_in')?.capturedAt ?? null;

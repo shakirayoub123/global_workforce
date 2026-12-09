@@ -53,6 +53,8 @@ export const attendanceDays = pgTable(
     lateMinutes: integer().notNull().default(0),
     overtimeMinutes: integer().notNull().default(0),
     missingCheckOut: boolean().notNull().default(false),
+    /** An approved regularisation set this day's times. */
+    regularized: boolean().notNull().default(false),
     computedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     ...timestamps,
   },
