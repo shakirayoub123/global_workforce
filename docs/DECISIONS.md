@@ -4,6 +4,28 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-10 — Sprint S5, Step 1: Tasks API
+
+### D-151 Tasks are a tree in one table; the parent is fixed
+
+`tasks.parent_id` makes a subtask, to any depth (plan: "unlimited subtasks"). A subtask is in its parent's project, and the parent is set only when the task is made, so a cycle can never form and no re-parenting rules are needed. Deleting a task soft-deletes its whole subtree. Assignees are `task_assignees` rows (membership ids, any active person in the company, not only project members); replacing the list soft-deletes the ones removed.
+
+Statuses: `todo`, `in_progress`, `blocked`, `done`. Priorities: `low`, `medium`, `high`, `urgent`. Going to `done` stamps `completed_at`; leaving it clears it. `task_comments` comes with the worker screens (S5.3).
+
+### D-152 Due date, not due time
+
+The plan names `due_at`; tasks get a **`due_date`** (a local calendar date) instead. Site work is due on a day, a date has no time-zone trap, and "overdue" is simply past that date in the company's time zone and not done. A time can be added later if a customer needs it.
+
+### D-153 Progress is rolled up when read
+
+`modules/tasks/progress.ts` is pure and unit-tested: a done task is 100; a task with live subtasks is the rounded average of its subtasks (each counted equally, to any depth); any other task is the progress last set on it. A project is the average of its top-level tasks, and `null` without tasks (`GET /projects` gains `progress`, `taskCount`, `tasksDone`). Nothing is stored, so a change anywhere in the tree is reflected at once. Setting progress on a task with subtasks is refused (`PROGRESS_FROM_SUBTASKS`). A done parent counts as 100 even with open subtasks: whoever marked it done decided so. Equal weights are a simplification; effort-weighted progress can come later.
+
+### D-154 Who may do what with tasks
+
+Admins and managers create, edit, assign and delete any task. Workers see only tasks assigned to them (others are 404) and may change only `status` and `progress` of those (other fields: 403). There is no per-project manager scope yet, as for leave (D-148).
+
+---
+
 ## 2026-12-09 — Sprint S4, Step 4: Leave
 
 ### D-145 Leave types, quotas and default types

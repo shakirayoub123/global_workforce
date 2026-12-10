@@ -12,6 +12,7 @@ export * from './project_members.ts';
 export * from './project_sites.ts';
 export * from './projects.ts';
 export * from './regularizations.ts';
+export * from './tasks.ts';
 export * from './tenant.ts';
 export * from './uploads.ts';
 export * from './workers.ts';

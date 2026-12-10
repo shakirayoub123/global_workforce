@@ -10,6 +10,7 @@ import { healthRoutes } from './modules/health/routes.ts';
 import { holidaysRoutes } from './modules/holidays/routes.ts';
 import { leaveTypesRoutes } from './modules/leave-types/routes.ts';
 import { leaveBalancesRoutes, leavesRoutes } from './modules/leaves/routes.ts';
+import { tasksRoutes } from './modules/tasks/routes.ts';
 import { invitationLinkRoutes, invitationsRoutes } from './modules/invitations/routes.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { membersRoutes } from './modules/members/routes.ts';
@@ -64,6 +65,7 @@ app.route(`${API_PREFIX}/regularizations`, regularizationsRoutes);
 app.route(`${API_PREFIX}/leave-types`, leaveTypesRoutes);
 app.route(`${API_PREFIX}/leaves`, leavesRoutes);
 app.route(`${API_PREFIX}/leave-balances`, leaveBalancesRoutes);
+app.route(`${API_PREFIX}/tasks`, tasksRoutes);
 // Development and tests only (STORAGE_DRIVER=local): stands in for R2. Not in the OpenAPI document.
 if (localDiskStorage) app.route(LOCAL_STORAGE_PATH, localStorageRoutes(localDiskStorage));
 // Sub-routers (same prefix) handle /projects/{id}/members and /sites; mount
