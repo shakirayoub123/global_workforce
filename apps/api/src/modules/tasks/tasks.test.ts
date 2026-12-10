@@ -8,6 +8,7 @@ import {
   projects,
   shifts,
   taskAssignees,
+  taskComments,
   tasks,
   users,
   workerProfiles,
@@ -17,6 +18,8 @@ import {
   errorResponseSchema,
   memberSchema,
   projectSchema,
+  taskCommentListResponseSchema,
+  taskCommentSchema,
   taskDetailSchema,
   taskListResponseSchema,
   TENANT_HEADER,
@@ -141,6 +144,7 @@ describe.skipIf(!process.env.DATABASE_URL)('tasks', () => {
         .select({ userId: memberships.userId })
         .from(memberships)
         .where(eq(memberships.companyId, companyId));
+      await db.delete(taskComments).where(eq(taskComments.companyId, companyId));
       await db.delete(taskAssignees).where(eq(taskAssignees.companyId, companyId));
       // Subtasks reference their parents: clear the links, then the rows.
       await db.update(tasks).set({ parentId: null }).where(eq(tasks.companyId, companyId));
@@ -255,6 +259,40 @@ describe.skipIf(!process.env.DATABASE_URL)('tasks', () => {
     expect(taskDetailSchema.parse(await fewer.json()).assignees.map((a) => a.id)).toEqual([
       otherWorkerId,
     ]);
+  });
+
+  it('keeps a conversation on a task for the people who can see it', async () => {
+    const task = await create({ title: 'Check shuttering', assigneeIds: [workerId] });
+    const hidden = await create({ title: 'Not yours' });
+
+    const ask = await send(adminAuth, 'POST', `/tasks/${task.id}/comments`, {
+      body: 'Use the new plywood sheets',
+    });
+    expect(ask.status).toBe(201);
+    const reply = await send(workerAuth, 'POST', `/tasks/${task.id}/comments`, {
+      body: '  Done, photos tomorrow  ',
+    });
+    expect(taskCommentSchema.parse(await reply.json())).toMatchObject({
+      body: 'Done, photos tomorrow',
+      authorName: 'Tilak Worker',
+      mine: true,
+    });
+
+    const list = taskCommentListResponseSchema.parse(
+      await (await call(workerAuth, `/tasks/${task.id}/comments`)).json(),
+    );
+    expect(list.items.map((c) => [c.authorName, c.mine])).toEqual([
+      ['Tara Admin', false],
+      ['Tilak Worker', true],
+    ]);
+
+    expect((await call(workerAuth, `/tasks/${hidden.id}/comments`)).status).toBe(404);
+    expect(
+      (await send(workerAuth, 'POST', `/tasks/${hidden.id}/comments`, { body: 'Hi' })).status,
+    ).toBe(404);
+    expect(
+      (await send(adminAuth, 'POST', `/tasks/${task.id}/comments`, { body: ' ' })).status,
+    ).toBe(400);
   });
 
   it('deletes a task with all its subtasks', async () => {

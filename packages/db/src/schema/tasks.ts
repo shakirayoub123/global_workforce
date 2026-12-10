@@ -58,6 +58,29 @@ export const tasks = pgTable(
   ],
 );
 
+/** A note on a task from anyone who can see it (plan §5). Written once, never edited. */
+export const taskComments = pgTable(
+  'task_comments',
+  {
+    id: id(),
+    companyId: uuid()
+      .notNull()
+      .references(() => companies.id),
+    taskId: uuid()
+      .notNull()
+      .references(() => tasks.id),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    body: text().notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index('task_comments_company_task_idx').on(t.companyId, t.taskId),
+    tenantPolicy(t.companyId),
+  ],
+);
+
 /** Who works on a task: one row per (task, membership). Removing someone soft-deletes it. */
 export const taskAssignees = pgTable(
   'task_assignees',

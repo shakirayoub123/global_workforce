@@ -1,6 +1,9 @@
 import { createRoute } from '@hono/zod-openapi';
 import {
+  createTaskCommentRequestSchema,
   createTaskRequestSchema,
+  taskCommentListResponseSchema,
+  taskCommentSchema,
   taskDetailSchema,
   taskIdParamsSchema,
   taskListQuerySchema,
@@ -13,7 +16,15 @@ import { errorResponses } from '../../lib/openapi.ts';
 import { authSecurity, requireAuth } from '../../middleware/auth.ts';
 import { requireRole } from '../../middleware/rbac.ts';
 import { requireTenant } from '../../middleware/tenant.ts';
-import { createTask, deleteTask, getTask, listTasks, updateTask } from './service.ts';
+import {
+  addTaskComment,
+  createTask,
+  deleteTask,
+  getTask,
+  listTaskComments,
+  listTasks,
+  updateTask,
+} from './service.ts';
 
 const detail = (description: string) => ({
   description,
@@ -113,6 +124,47 @@ const deleteRoute = createRoute({
   },
 });
 
+const listCommentsRoute = createRoute({
+  method: 'get',
+  path: '/{id}/comments',
+  tags: ['Tasks'],
+  summary: 'List a task’s comments',
+  description: 'Oldest first. Anyone who can see the task (workers: their own tasks).',
+  security: authSecurity,
+  request: { headers: tenantHeadersSchema, params: taskIdParamsSchema },
+  responses: {
+    200: {
+      description: 'Comments',
+      content: { 'application/json': { schema: taskCommentListResponseSchema } },
+    },
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
+const addCommentRoute = createRoute({
+  method: 'post',
+  path: '/{id}/comments',
+  tags: ['Tasks'],
+  summary: 'Comment on a task',
+  description: 'Anyone who can see the task (workers: their own tasks).',
+  security: authSecurity,
+  request: {
+    headers: tenantHeadersSchema,
+    params: taskIdParamsSchema,
+    body: {
+      required: true,
+      content: { 'application/json': { schema: createTaskCommentRequestSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: 'The new comment',
+      content: { 'application/json': { schema: taskCommentSchema } },
+    },
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 export const tasksRoutes = createRouter<TenantEnv>();
 tasksRoutes.use('*', requireAuth, requireTenant);
 tasksRoutes.openapi(listRoute, async (c) =>
@@ -128,6 +180,18 @@ tasksRoutes.openapi(updateRoute, async (c) =>
   c.json(
     await updateTask(c.var.tenant, c.var.user.id, c.req.valid('param').id, c.req.valid('json')),
     200,
+  ),
+);
+tasksRoutes.openapi(listCommentsRoute, async (c) =>
+  c.json(
+    { items: await listTaskComments(c.var.tenant, c.var.user.id, c.req.valid('param').id) },
+    200,
+  ),
+);
+tasksRoutes.openapi(addCommentRoute, async (c) =>
+  c.json(
+    await addTaskComment(c.var.tenant, c.var.user.id, c.req.valid('param').id, c.req.valid('json')),
+    201,
   ),
 );
 tasksRoutes.openapi(deleteRoute, async (c) => {

@@ -4352,6 +4352,174 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/tasks/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a task’s comments
+         * @description Oldest first. Anyone who can see the task (workers: their own tasks).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path: {
+                    /** @description Task id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Comments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskCommentList"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Comment on a task
+         * @description Anyone who can see the task (workers: their own tasks).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Company to act in (from GET /api/v1/me) */
+                    "x-company-id": string;
+                };
+                path: {
+                    /** @description Task id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateTaskCommentRequest"];
+                };
+            };
+            responses: {
+                /** @description The new comment */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskComment"];
+                    };
+                };
+                /** @description Invalid request (code VALIDATION_ERROR for schema failures) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unexpected server error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/members": {
         parameters: {
             query?: never;
@@ -5782,6 +5950,7 @@ export interface components {
             companyId: string;
             companyName: string;
             companySlug: string;
+            companyTimezone: string;
             role: components["schemas"]["MembershipRole"];
             status: components["schemas"]["MembershipStatus"];
             employeeCode: string | null;
@@ -6487,6 +6656,23 @@ export interface components {
             dueDate?: string | null;
             progress?: number;
             assigneeIds?: string[];
+        };
+        TaskCommentList: {
+            items: components["schemas"]["TaskComment"][];
+        };
+        TaskComment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            taskId: string;
+            authorName: string;
+            mine: boolean;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateTaskCommentRequest: {
+            body: string;
         };
         ProjectMemberList: {
             items: components["schemas"]["ProjectMember"][];

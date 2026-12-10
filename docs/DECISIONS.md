@@ -4,6 +4,26 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-10 — Sprint S5, Step 3: Worker task screens and comments
+
+### D-156 Task comments are plain text and can't be edited
+
+`task_comments` (company-scoped, RLS) stores a trimmed text body of 1–2000 characters, the author and the time. There is no editing or deleting in Phase 1, so the thread is a reliable record of what was said. No attachments or @mentions yet; photos come with file uploads later.
+
+### D-157 Anyone who can see a task can comment on it
+
+`GET` and `POST /api/v1/tasks/{id}/comments` use the same visibility rule as the task itself (D-154). Admins and managers can comment on any task; workers can comment only on tasks assigned to them (others are 404). Each comment includes `mine` so the screens can style the reader's own messages without knowing user ids.
+
+### D-158 `/me` returns each company's time zone
+
+`meMembershipSchema` gains `companyTimezone`, so pages can show instants (comment times) in the company's time zone without another request, and the server and browser render the same text (no hydration mismatch).
+
+### D-159 Worker task screens
+
+Workers get `/worker/tasks` (open tasks sorted by urgency, then recently done) and `/worker/tasks/[id]`, with large buttons (Start, Mark done, Reopen, "I'm stuck" which sets Blocked), a progress slider for tasks without subtasks, subtasks shown read-only as parts, and the comment thread. A worker who opens a manager task URL (`/tasks/[id]`) is redirected to the worker page. The worker home Tasks tile now shows the open task count and links there. Managers see the same comment thread on `/tasks/[id]`.
+
+---
+
 ## 2026-12-10 — Sprint S5, Step 2: Manager task screens
 
 ### D-155 Task screens: list, board, task page; no timeline yet

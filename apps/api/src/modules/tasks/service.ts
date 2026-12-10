@@ -7,14 +7,17 @@ import {
   memberships,
   projects,
   taskAssignees,
+  taskComments,
   tasks,
   users,
   withTenant,
   type Tx,
 } from '@workforce/db';
 import type {
+  CreateTaskCommentRequest,
   CreateTaskRequest,
   Task,
+  TaskComment,
   TaskAssignee,
   TaskDetail,
   TaskStatus,
@@ -327,6 +330,62 @@ export async function updateTask(
       );
     }
     return detail(tx, tenant, id);
+  });
+}
+
+/* ---------- Comments ---------- */
+
+/** A task's comments, oldest first; for anyone who can see the task. */
+export async function listTaskComments(
+  tenant: Tenant,
+  userId: string,
+  taskId: string,
+): Promise<TaskComment[]> {
+  return withTenant(db, tenant.companyId, async (tx) => {
+    await findTask(tx, tenant, taskId);
+    const rows = await tx
+      .select({
+        id: taskComments.id,
+        taskId: taskComments.taskId,
+        authorId: taskComments.authorId,
+        authorName: users.name,
+        body: taskComments.body,
+        createdAt: taskComments.createdAt,
+      })
+      .from(taskComments)
+      .innerJoin(users, eq(users.id, taskComments.authorId))
+      .where(and(eq(taskComments.taskId, taskId), isNull(taskComments.deletedAt)))
+      .orderBy(asc(taskComments.createdAt));
+    return rows.map(({ authorId, ...r }) => ({
+      ...r,
+      mine: authorId === userId,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  });
+}
+
+/** Adds a comment; workers only on tasks assigned to them. */
+export async function addTaskComment(
+  tenant: Tenant,
+  userId: string,
+  taskId: string,
+  input: CreateTaskCommentRequest,
+): Promise<TaskComment> {
+  return withTenant(db, tenant.companyId, async (tx) => {
+    await findTask(tx, tenant, taskId);
+    const [row] = await tx
+      .insert(taskComments)
+      .values({ companyId: tenant.companyId, taskId, authorId: userId, body: input.body })
+      .returning({ id: taskComments.id, createdAt: taskComments.createdAt });
+    const [author] = await tx.select({ name: users.name }).from(users).where(eq(users.id, userId));
+    return {
+      id: row!.id,
+      taskId,
+      authorName: author?.name ?? '',
+      mine: true,
+      body: input.body,
+      createdAt: row!.createdAt.toISOString(),
+    };
   });
 }
 

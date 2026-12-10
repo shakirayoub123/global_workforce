@@ -140,3 +140,29 @@ export const updateTaskRequestSchema = z
   .meta({ id: 'UpdateTaskRequest' });
 
 export type UpdateTaskRequest = z.infer<typeof updateTaskRequestSchema>;
+
+/* ---------- Comments (plan §6.2: POST /tasks/:id/comments) ---------- */
+
+export const taskCommentSchema = z
+  .object({
+    id: z.uuid(),
+    taskId: z.uuid(),
+    authorName: z.string(),
+    /** Written by the person asking. */
+    mine: z.boolean(),
+    body: z.string(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'TaskComment' });
+
+export type TaskComment = z.infer<typeof taskCommentSchema>;
+
+export const taskCommentListResponseSchema = z
+  .object({ items: z.array(taskCommentSchema) })
+  .meta({ id: 'TaskCommentList' });
+
+export const createTaskCommentRequestSchema = z
+  .object({ body: z.string().trim().min(1, 'Write something').max(2_000) })
+  .meta({ id: 'CreateTaskCommentRequest' });
+
+export type CreateTaskCommentRequest = z.infer<typeof createTaskCommentRequestSchema>;

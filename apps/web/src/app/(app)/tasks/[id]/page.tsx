@@ -2,7 +2,9 @@ import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { TaskComments } from '@/components/tasks/task-comments';
 import { TaskEditor } from '@/components/tasks/task-editor';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
 
 export const metadata: Metadata = { title: 'Task' };
@@ -13,13 +15,17 @@ type Params = Promise<{ id: string }>;
 export default async function TaskPage({ params }: { params: Params }) {
   const [me, current, { id }] = await Promise.all([getMe(), getCurrentMembership(), params]);
   if (!me || !current) redirect('/login');
-  if (current.role === 'worker') redirect('/worker');
+  if (current.role === 'worker') redirect(`/worker/tasks/${id}`);
 
   const api = await getServerApi();
   const header = { 'x-company-id': current.companyId };
-  const [taskRes, membersRes] = await Promise.all([
+  const [taskRes, membersRes, commentsRes] = await Promise.all([
     api.GET('/api/v1/tasks/{id}', { params: { header, path: { id } }, cache: 'no-store' }),
     api.GET('/api/v1/members', { params: { header }, cache: 'no-store' }),
+    api.GET('/api/v1/tasks/{id}/comments', {
+      params: { header, path: { id } },
+      cache: 'no-store',
+    }),
   ]);
   if (taskRes.response.status === 404 || !taskRes.data) notFound();
   const task = taskRes.data;
@@ -57,6 +63,19 @@ export default async function TaskPage({ params }: { params: Params }) {
         )}
       </div>
       <TaskEditor key={task.id} companyId={current.companyId} task={task} people={people} />
+      <Card className="lg:mr-[21.5rem]">
+        <CardHeader>
+          <CardTitle>Comments</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TaskComments
+            companyId={current.companyId}
+            taskId={task.id}
+            comments={commentsRes.data?.items ?? []}
+            timezone={current.companyTimezone}
+          />
+        </CardContent>
+      </Card>
     </div>
   );
 }

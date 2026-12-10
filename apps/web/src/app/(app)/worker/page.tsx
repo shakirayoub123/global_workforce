@@ -24,10 +24,14 @@ export default async function WorkerPage() {
 
   const api = await getServerApi();
   const header = { 'x-company-id': current.companyId };
-  const [{ data }, balances] = await Promise.all([
+  const [{ data }, balances, myTasks] = await Promise.all([
     api.GET('/api/v1/attendance/me', { params: { header }, cache: 'no-store' }),
     api.GET('/api/v1/leave-balances', { params: { header, query: {} }, cache: 'no-store' }),
+    api.GET('/api/v1/tasks', { params: { header, query: {} }, cache: 'no-store' }),
   ]);
+  const openTasks = myTasks.data
+    ? myTasks.data.items.filter((t) => t.status !== 'done').length
+    : null;
   // Days left this year across leave types that have a limit.
   const limited = (balances.data?.items ?? []).filter((b) => b.available !== null);
   const leaveDaysLeft = limited.length
@@ -48,6 +52,7 @@ export default async function WorkerPage() {
       attendance={attendance}
       workedMinutesToday={attendance?.workedMinutes ?? 0}
       leaveDaysLeft={leaveDaysLeft}
+      openTasks={openTasks}
     />
   );
 }

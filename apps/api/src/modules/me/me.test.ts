@@ -107,6 +107,7 @@ describe.skipIf(!process.env.DATABASE_URL)('sign-up, sign-in and GET /api/v1/me'
         companyId,
         companyName: 'Acme Builders',
         companySlug: `acme-${run}`,
+        companyTimezone: 'Asia/Kolkata',
         role: 'admin',
         status: 'active',
         employeeCode: null,
