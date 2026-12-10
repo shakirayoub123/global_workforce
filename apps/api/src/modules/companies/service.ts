@@ -1,10 +1,17 @@
 import { randomBytes } from 'node:crypto';
-import { companies, inArray, memberships, shifts, type Tx } from '@workforce/db';
+import { companies, inArray, leaveTypes, memberships, shifts, type Tx } from '@workforce/db';
 import type { CreateCompanyRequest, CreateCompanyResponse } from '@workforce/validators';
 import { db } from '../../lib/db.ts';
 import { ApiError, ErrorCode } from '../../lib/errors.ts';
 
 const TRIAL_DAYS = 14;
+
+/** Same as migration 0018 gives existing companies. */
+const DEFAULT_LEAVE_TYPES = [
+  { name: 'Casual leave', code: 'CL', yearlyQuotaUnits: 24, paid: true },
+  { name: 'Sick leave', code: 'SL', yearlyQuotaUnits: 24, paid: true },
+  { name: 'Leave without pay', code: 'LWP', yearlyQuotaUnits: null, paid: false },
+];
 
 /** "Acme Builders Pvt. Ltd." → "acme-builders-pvt-ltd" (max 40 chars). */
 export function slugify(name: string): string {
@@ -75,6 +82,10 @@ export async function createCompany(
           endTime: '18:00',
           isDefault: true,
         });
+        // ...and the default leave types (D-145); amounts are half-day units.
+        await tx
+          .insert(leaveTypes)
+          .values(DEFAULT_LEAVE_TYPES.map((t) => ({ ...t, companyId: company!.id })));
 
         return {
           company: {

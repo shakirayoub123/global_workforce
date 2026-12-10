@@ -5,6 +5,7 @@ import {
   invitations,
   memberships,
   newId,
+  leaveTypes,
   shifts,
   users,
 } from '@workforce/db';
@@ -105,6 +106,7 @@ describe.skipIf(!process.env.DATABASE_URL)('invitations', () => {
       await db.delete(invitations).where(inArray(invitations.companyId, companyIds));
       await db.delete(memberships).where(inArray(memberships.companyId, companyIds));
       await db.delete(shifts).where(inArray(shifts.companyId, companyIds));
+      await db.delete(leaveTypes).where(inArray(leaveTypes.companyId, companyIds));
       await db.delete(companies).where(inArray(companies.id, companyIds));
     }
     const ids = [admin, manager, invitee, stranger].map((p) => p.userId).filter(Boolean);

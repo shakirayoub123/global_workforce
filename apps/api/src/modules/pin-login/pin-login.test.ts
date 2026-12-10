@@ -4,6 +4,7 @@ import {
   inArray,
   memberships,
   newId,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -81,6 +82,7 @@ describe.skipIf(!process.env.DATABASE_URL)('workers and PIN login', () => {
       await db.delete(workerProfiles).where(eq(workerProfiles.companyId, companyId));
       await db.delete(memberships).where(eq(memberships.companyId, companyId));
       await db.delete(shifts).where(eq(shifts.companyId, companyId));
+      await db.delete(leaveTypes).where(eq(leaveTypes.companyId, companyId));
       await db.delete(companies).where(eq(companies.id, companyId));
       const ids = rows.map((r) => r.userId);
       if (ids.length) await db.delete(users).where(inArray(users.id, ids));

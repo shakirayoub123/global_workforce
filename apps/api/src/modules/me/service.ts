@@ -12,6 +12,7 @@ export async function getMe(user: AuthUser): Promise<MeResponse> {
       companyId: companies.id,
       companyName: companies.name,
       companySlug: companies.slug,
+      companyTimezone: companies.timezone,
       role: memberships.role,
       status: memberships.status,
       employeeCode: memberships.employeeCode,

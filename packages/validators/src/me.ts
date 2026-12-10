@@ -23,6 +23,8 @@ export const meMembershipSchema = z
     companyId: z.uuid(),
     companyName: z.string(),
     companySlug: z.string(),
+    /** IANA zone the company's dates and times are shown in, e.g. "Asia/Kolkata". */
+    companyTimezone: z.string(),
     role: membershipRoleSchema,
     status: membershipStatusSchema,
     /** Workers only: the code they type at sign-in. Null for admins and managers. */

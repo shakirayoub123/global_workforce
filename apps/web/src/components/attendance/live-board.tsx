@@ -253,6 +253,11 @@ export function LiveBoard({
                               <Clock className="size-3" /> Shift started
                             </Badge>
                           )}
+                          {w.onLeave && (
+                            <Badge className="bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-400">
+                              {w.onLeave === 'half' ? 'Half-day leave' : 'On leave'}
+                            </Badge>
+                          )}
                           {w.outsideFence && (
                             <Badge className="gap-1 bg-destructive/10 text-destructive">
                               <MapPinOff className="size-3" /> Outside fence

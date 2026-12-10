@@ -58,6 +58,7 @@ function cellTitle(d: AttendanceDay, timezone: string) {
         }).format(new Date(iso))
       : '—';
   const parts = [`${d.date}: ${DAY_STATUS_LABEL[d.status]}`];
+  if (d.leaveTypeName) parts.push(`${d.leaveHalfDay ? 'half day of ' : ''}${d.leaveTypeName}`);
   if (d.firstIn)
     parts.push(`in ${t(d.firstIn)}, out ${t(d.lastOut)}`, `worked ${hours(d.workedMinutes)} h`);
   if (d.lateMinutes) parts.push(`${d.lateMinutes} min after start`);

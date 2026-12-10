@@ -39,7 +39,8 @@ export const navGroups: NavGroup[] = [
       { title: 'Workers', icon: Users, url: '/workers', roles: STAFF },
       // Workers check in from their own home screen (/worker); this is the managers' board.
       { title: 'Attendance', icon: CalendarCheck, url: '/attendance', roles: STAFF },
-      { title: 'Leave', icon: CalendarDays },
+      // Staff approve here; workers are sent on to their own screen (/worker/leave).
+      { title: 'Leave', icon: CalendarDays, url: '/leave' },
     ],
   },
   {

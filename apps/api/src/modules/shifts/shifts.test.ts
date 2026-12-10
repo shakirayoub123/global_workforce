@@ -5,6 +5,7 @@ import {
   inArray,
   memberships,
   newId,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -103,6 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)('shifts and holidays', () => {
       await db.delete(memberships).where(inArray(memberships.companyId, companyIds));
       await db.delete(holidays).where(inArray(holidays.companyId, companyIds));
       await db.delete(shifts).where(inArray(shifts.companyId, companyIds));
+      await db.delete(leaveTypes).where(inArray(leaveTypes.companyId, companyIds));
       await db.delete(companies).where(inArray(companies.id, companyIds));
       await db.delete(users).where(
         inArray(

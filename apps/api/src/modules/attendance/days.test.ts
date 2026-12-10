@@ -10,6 +10,7 @@ import {
   projectMembers,
   projects,
   projectSites,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -117,6 +118,43 @@ describe('day rules', () => {
       workedMinutes: 0,
       missingCheckOut: true,
     });
+  });
+
+  const withLeave = (date: string, pairs: [string, string][], halfDay: boolean) =>
+    computeDay({
+      date,
+      timezone: TZ,
+      shift: SHIFT,
+      isHoliday: false,
+      events: pairs.flatMap(([i, o]) => [
+        { type: 'check_in' as const, capturedAt: at(date, i) },
+        { type: 'check_out' as const, capturedAt: at(date, o) },
+      ]),
+      now: new Date('2026-12-09T12:00:00Z'),
+      leave: { leaveTypeId: SHIFT.id, halfDay },
+    });
+
+  it('marks approved leave on working days only', () => {
+    expect(withLeave('2026-11-02', [], false)).toMatchObject({
+      status: 'leave',
+      leaveTypeId: SHIFT.id,
+      leaveHalfDay: false,
+    });
+    // A Sunday stays a weekly off, and no leave is recorded on it.
+    expect(withLeave('2026-11-01', [], false)).toMatchObject({
+      status: 'weekly_off',
+      leaveTypeId: null,
+    });
+  });
+
+  it('expects only the other half on a half-day leave', () => {
+    expect(withLeave('2026-11-02', [['14:00', '18:00']], true)).toMatchObject({
+      status: 'present', // 4 h, and an afternoon start is not late
+      lateMinutes: 0,
+      leaveHalfDay: true,
+    });
+    expect(withLeave('2026-11-02', [['14:00', '16:00']], true).status).toBe('half_day');
+    expect(withLeave('2026-11-02', [], true).status).toBe('absent');
   });
 });
 
@@ -263,6 +301,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a test month (November 2026)', () =>
       await db.delete(workerProfiles).where(eq(workerProfiles.companyId, companyId));
       await db.delete(memberships).where(eq(memberships.companyId, companyId));
       await db.delete(shifts).where(eq(shifts.companyId, companyId));
+      await db.delete(leaveTypes).where(eq(leaveTypes.companyId, companyId));
       await db.delete(companies).where(eq(companies.id, companyId));
       await db.delete(users).where(
         inArray(

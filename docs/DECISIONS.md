@@ -4,6 +4,88 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-10 — Sprint S5, Step 3: Worker task screens and comments
+
+### D-156 Task comments are plain text and can't be edited
+
+`task_comments` (company-scoped, RLS) stores a trimmed text body of 1–2000 characters, the author and the time. There is no editing or deleting in Phase 1, so the thread is a reliable record of what was said. No attachments or @mentions yet; photos come with file uploads later.
+
+### D-157 Anyone who can see a task can comment on it
+
+`GET` and `POST /api/v1/tasks/{id}/comments` use the same visibility rule as the task itself (D-154). Admins and managers can comment on any task; workers can comment only on tasks assigned to them (others are 404). Each comment includes `mine` so the screens can style the reader's own messages without knowing user ids.
+
+### D-158 `/me` returns each company's time zone
+
+`meMembershipSchema` gains `companyTimezone`, so pages can show instants (comment times) in the company's time zone without another request, and the server and browser render the same text (no hydration mismatch).
+
+### D-159 Worker task screens
+
+Workers get `/worker/tasks` (open tasks sorted by urgency, then recently done) and `/worker/tasks/[id]`, with large buttons (Start, Mark done, Reopen, "I'm stuck" which sets Blocked), a progress slider for tasks without subtasks, subtasks shown read-only as parts, and the comment thread. A worker who opens a manager task URL (`/tasks/[id]`) is redirected to the worker page. The worker home Tasks tile now shows the open task count and links there. Managers see the same comment thread on `/tasks/[id]`.
+
+---
+
+## 2026-12-10 — Sprint S5, Step 2: Manager task screens
+
+### D-155 Task screens: list, board, task page; no timeline yet
+
+`/projects/[id]/tasks` shows a project's tasks as an indented tree (collapsible, with progress bars) or, with `?view=board`, as a board with one column per status. Cards move between columns with a status select, not drag and drop, which would need a new dependency and is awkward on phones. `/tasks/[id]` edits a task, its people (any active member) and its subtasks; saving sends only the fields that changed, so it doesn't overwrite progress a worker set meanwhile. The projects list and project page show the rolled-up progress. The plan's timeline (Gantt) view is left for later: tasks have only a due date, no start date, so there is nothing to draw bars from yet.
+
+---
+
+## 2026-12-10 — Sprint S5, Step 1: Tasks API
+
+### D-151 Tasks are a tree in one table; the parent is fixed
+
+`tasks.parent_id` makes a subtask, to any depth (plan: "unlimited subtasks"). A subtask is in its parent's project, and the parent is set only when the task is made, so a cycle can never form and no re-parenting rules are needed. Deleting a task soft-deletes its whole subtree. Assignees are `task_assignees` rows (membership ids, any active person in the company, not only project members); replacing the list soft-deletes the ones removed.
+
+Statuses: `todo`, `in_progress`, `blocked`, `done`. Priorities: `low`, `medium`, `high`, `urgent`. Going to `done` stamps `completed_at`; leaving it clears it. `task_comments` comes with the worker screens (S5.3).
+
+### D-152 Due date, not due time
+
+The plan names `due_at`; tasks get a **`due_date`** (a local calendar date) instead. Site work is due on a day, a date has no time-zone trap, and "overdue" is simply past that date in the company's time zone and not done. A time can be added later if a customer needs it.
+
+### D-153 Progress is rolled up when read
+
+`modules/tasks/progress.ts` is pure and unit-tested: a done task is 100; a task with live subtasks is the rounded average of its subtasks (each counted equally, to any depth); any other task is the progress last set on it. A project is the average of its top-level tasks, and `null` without tasks (`GET /projects` gains `progress`, `taskCount`, `tasksDone`). Nothing is stored, so a change anywhere in the tree is reflected at once. Setting progress on a task with subtasks is refused (`PROGRESS_FROM_SUBTASKS`). A done parent counts as 100 even with open subtasks: whoever marked it done decided so. Equal weights are a simplification; effort-weighted progress can come later.
+
+### D-154 Who may do what with tasks
+
+Admins and managers create, edit, assign and delete any task. Workers see only tasks assigned to them (others are 404) and may change only `status` and `progress` of those (other fields: 403). There is no per-project manager scope yet, as for leave (D-148).
+
+---
+
+## 2026-12-09 — Sprint S4, Step 4: Leave
+
+### D-145 Leave types, quotas and default types
+
+`leave_types` has a name, a short code (unique among live types), a yearly quota and a paid flag. `null` quota means no limit. Every company starts with three types: Casual leave (CL) and Sick leave (SL), 12 paid days a year each, and Leave without pay (LWP), unlimited and unpaid. New companies get them on creation; migration 0018 adds them to existing companies. Deleting a type is a soft delete, so leave already taken keeps its type.
+
+Amounts are stored as **half-day units** (integers: 1 = half a day), so half-days need no fractions; the API speaks days in 0.5 steps.
+
+### D-146 Balances are counted, not stored
+
+A balance is quota − approved − pending for a calendar year. The quota is the worker's own row in `leave_balances` if an admin set one (for carry-over or joining mid-year), else the type's yearly quota. Used and pending days are summed from `leave_requests` on every read, so they can't drift from the requests. Pending requests are held back from what is available. Leave belongs to the year of its first day, and a single request can't cross into the next year. There is no automatic carry-over or monthly accrual yet; admins set quotas by hand.
+
+### D-147 What a request charges and what it blocks
+
+A request charges the working days of its range for that worker: their shift's weekly offs and company holidays are skipped. A half day charges half a day and must be a single date. The charge is worked out when the request is made; changing the holiday calendar later doesn't re-charge old requests. A request is refused when it charges nothing (`NO_WORKING_DAYS`), overlaps the worker's pending or approved leave (`OVERLAPS`), or exceeds the balance (`NOT_ENOUGH_BALANCE`). Workers can ask from 30 days back (sick leave after the fact) and any time ahead within the year rule. Checks and insert run under a per-worker advisory lock, so two requests at once can't both pass.
+
+### D-148 Approvals and cancelling
+
+As with fixes (D-143): any admin or manager decides; a rejection needs a note; staff can record leave for a worker, approved at once. The plan's "manager first, admin fallback" has no meaning until managers are scoped to their teams, so there is no routing yet. Notifications at each step wait for S5's notification service.
+
+Workers can withdraw a pending request, and cancel approved leave until its first day; after that only staff can cancel it. Cancelling or approving recomputes the past days in the range.
+
+### D-149 How leave shows in attendance
+
+On a **working day** with approved full-day leave, the day's status is `leave`, with no lateness or overtime judged, even if the worker checked in. Leave on a weekly off or holiday is ignored there. With a **half-day** leave only the other half is expected, and which half isn't recorded: lateness isn't judged; no check-in is `absent`; less than the shift's half-day mark is `half_day`; otherwise `present`. The day keeps `leave_type_id` and `leave_half_day`, so payroll (S7) can pay half a day of paid leave. The live board marks workers on leave today and never counts them as overdue.
+
+### D-150 Day recomputes are serialised per company
+
+`recomputeDays` takes a transaction-scoped advisory lock per company first. Without it, the hourly roll-up could read a day's inputs, an approval could commit, and the roll-up could then write its stale result over the approved day. Recomputes are short, so the queueing costs little.
+
+---
+
 ## 2026-12-09 — Sprint S4, Step 3: Regularisation
 
 ### D-142 A fix replaces the day's times as one span; raw events stay untouched

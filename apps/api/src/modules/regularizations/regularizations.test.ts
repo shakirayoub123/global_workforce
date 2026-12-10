@@ -8,6 +8,7 @@ import {
   newId,
   projects,
   regularizationRequests,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -97,10 +98,6 @@ describe.skipIf(!process.env.DATABASE_URL)('regularisation', () => {
     const member = memberSchema.parse(await worker.json());
     workerId = member.id;
     workerUserId = member.userId;
-    await db
-      .update(memberships)
-      .set({ createdAt: new Date(Date.now() - 90 * 86_400_000) })
-      .where(eq(memberships.id, workerId));
     const login = await app.request('/api/v1/auth/pin-login', {
       method: 'POST',
       headers: json,
@@ -126,6 +123,13 @@ describe.skipIf(!process.env.DATABASE_URL)('regularisation', () => {
       insideFence: true,
       distanceM: 0,
     });
+    // Backdate joining only now. The nightly roll-up in days.test.ts may run at any
+    // moment for every company; before this, the worker has no past days for it to store
+    // without the event above (inserted directly, so nothing recomputes the day).
+    await db
+      .update(memberships)
+      .set({ createdAt: new Date(Date.now() - 90 * 86_400_000) })
+      .where(eq(memberships.id, workerId));
   });
 
   afterAll(async () => {
@@ -143,6 +147,7 @@ describe.skipIf(!process.env.DATABASE_URL)('regularisation', () => {
       await db.delete(workerProfiles).where(eq(workerProfiles.companyId, companyId));
       await db.delete(memberships).where(eq(memberships.companyId, companyId));
       await db.delete(shifts).where(eq(shifts.companyId, companyId));
+      await db.delete(leaveTypes).where(eq(leaveTypes.companyId, companyId));
       await db.delete(companies).where(eq(companies.id, companyId));
       await db.delete(users).where(
         inArray(

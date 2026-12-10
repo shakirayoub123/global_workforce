@@ -6,6 +6,7 @@ import {
   memberships,
   newId,
   projects,
+  leaveTypes,
   shifts,
   users,
   withTenant,
@@ -123,6 +124,7 @@ describe.skipIf(!process.env.DATABASE_URL)('requireTenant with a database', () =
     await db.delete(projects).where(inArray(projects.companyId, ids));
     await db.delete(memberships).where(inArray(memberships.companyId, ids));
     await db.delete(shifts).where(inArray(shifts.companyId, ids));
+    await db.delete(leaveTypes).where(inArray(leaveTypes.companyId, ids));
     await db.delete(companies).where(inArray(companies.id, ids));
     if (userId) await db.delete(users).where(eq(users.id, userId));
     await pool.end();

@@ -9,6 +9,7 @@ import {
   projectMembers,
   projects,
   projectSites,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -191,6 +192,7 @@ describe.skipIf(!process.env.DATABASE_URL)('GPS attendance', () => {
       await db.delete(workerProfiles).where(eq(workerProfiles.companyId, companyId));
       await db.delete(memberships).where(eq(memberships.companyId, companyId));
       await db.delete(shifts).where(eq(shifts.companyId, companyId));
+      await db.delete(leaveTypes).where(eq(leaveTypes.companyId, companyId));
       await db.delete(companies).where(eq(companies.id, companyId));
       const ids = [adminUserId, ...people.map((p) => p.userId)].filter(Boolean);
       await db.delete(users).where(inArray(users.id, ids));

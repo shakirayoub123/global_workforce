@@ -12,6 +12,7 @@ import {
 import { id, tenantPolicy, timestamps } from './_shared.ts';
 import { shifts } from './calendar.ts';
 import { companies } from './companies.ts';
+import { leaveTypes } from './leave.ts';
 import { users } from './users.ts';
 
 export const dayStatus = pgEnum('day_status', [
@@ -55,6 +56,9 @@ export const attendanceDays = pgTable(
     missingCheckOut: boolean().notNull().default(false),
     /** An approved regularisation set this day's times. */
     regularized: boolean().notNull().default(false),
+    /** Approved leave on this working day (S4.4); with `leaveHalfDay` for half a day. */
+    leaveTypeId: uuid().references(() => leaveTypes.id),
+    leaveHalfDay: boolean().notNull().default(false),
     computedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     ...timestamps,
   },

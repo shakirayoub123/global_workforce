@@ -33,6 +33,11 @@ export const projectSchema = z
     status: projectStatusSchema,
     startDate: z.iso.date().nullable(),
     endDate: z.iso.date().nullable(),
+    /** 0–100, the average of its top-level tasks (which roll up their subtasks); null without tasks. */
+    progress: z.number().int().min(0).max(100).nullable(),
+    /** Live top-level tasks, and how many are done. */
+    taskCount: z.number().int(),
+    tasksDone: z.number().int(),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'Project' });

@@ -8,8 +8,10 @@ import {
   users,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
+  leaveRequests,
   lte,
   projectMembers,
   projectSites,
@@ -568,13 +570,31 @@ export async function getLiveBoard(
     );
     const isHoliday = (await holidayDates(tx, today, today)).has(today);
     const nowMinutes = localMinutes(now, timezone);
+    // Approved leave today (S4.4): full day = not expected; half day = start time unknown.
+    const onLeave = new Map(
+      (
+        await tx
+          .select({ userId: leaveRequests.userId, halfDay: leaveRequests.halfDay })
+          .from(leaveRequests)
+          .where(
+            and(
+              eq(leaveRequests.status, 'approved'),
+              isNull(leaveRequests.deletedAt),
+              lte(leaveRequests.fromDate, today),
+              gte(leaveRequests.toDate, today),
+            ),
+          )
+      ).map((l) => [l.userId, l.halfDay ? ('half' as const) : ('full' as const)]),
+    );
 
     const workers: LiveWorker[] = workerRows
       .filter((w) => !include || include.has(w.userId))
       .map((w) => {
         const mine = events.filter((e) => e.userId === w.userId).map((e) => e.event);
         const shift = calendars.get(w.userId) ?? null;
-        const working = shift !== null && dayTypeOf(today, shift, isHoliday) === 'working';
+        const leave = onLeave.get(w.userId) ?? null;
+        const working =
+          shift !== null && !leave && dayTypeOf(today, shift, isHoliday) === 'working';
         const firstIn = mine.find((e) => e.type === 'check_in')?.capturedAt ?? null;
         const lateMinutes =
           working && firstIn
@@ -614,6 +634,7 @@ export async function getLiveBoard(
           lateMinutes,
           late: working && lateMinutes > shift.graceMinutes,
           overdue,
+          onLeave: leave,
           workedMinutes: workedMinutes(mine, now),
           events: mine,
           refusals,
