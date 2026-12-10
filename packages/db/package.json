@@ -2,7 +2,7 @@
   "name": "@workforce/db",
   "version": "0.0.0",
   "private": true,
-  "description": "Drizzle schema, migrations and seed (placeholder - no schema yet).",
+  "description": "Drizzle schema, migrations and the tenant-scoped database client.",
   "type": "module",
   "exports": {
     ".": {
@@ -11,18 +11,31 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "drizzle"
   ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch --preserveWatchOutput",
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate && node scripts/fix-geography.ts",
+    "db:migrate": "drizzle-kit migrate"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
     "@workforce/config": "workspace:*",
+    "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "uuid": "14.0.3"
   }
 }

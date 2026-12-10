@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  check:
+    name: Format, lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Uses the pnpm version from "packageManager" in package.json
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: API client is up to date
+        run: |
+          pnpm api:generate
+          if ! git diff --exit-code -- packages/api-client; then
+            echo "::error::The generated API client is out of date. Run 'pnpm api:generate' and commit the result."
+            exit 1
+          fi
+
+      - name: Database migrations are up to date
+        run: |
+          pnpm db:generate
+          if [ -n "$(git status --porcelain -- packages/db/drizzle)" ]; then
+            git status --short -- packages/db/drizzle
+            echo "::error::The schema changed without a migration. Run 'pnpm db:generate' and commit the result."
+            exit 1
+          fi
+
+  database:
+    name: Database (Postgres + PostGIS, migrations, RLS, auth and end-to-end tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://app:app@localhost:5432/workforce
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Start database
+        run: docker compose up -d db
+
+      # TCP check: the image's first-run init uses a socket-only server, so this
+      # only passes once init scripts (including docker/postgres/init.sql) are done.
+      - name: Wait for Postgres
+        run: |
+          for i in $(seq 1 45); do
+            if docker compose exec -T db pg_isready -h 127.0.0.1 -U app -d workforce; then exit 0; fi
+            sleep 2
+          done
+          docker compose logs db
+          exit 1
+
+      - name: Check PostGIS
+        run: docker compose exec -T db psql -U app -d workforce -v ON_ERROR_STOP=1 -c "SELECT postgis_version();"
+
+      - name: Run migrations
+        run: pnpm db:migrate
+
+      - name: Migrations are idempotent (second run is a no-op)
+        run: pnpm db:migrate
+
+      # turbo builds the workspace packages the API tests import first (^build).
+      - name: Database tests (tenant isolation, auth flow)
+        run: pnpm turbo run test --filter=@workforce/db --filter=@workforce/api
+
+      - name: Start API and web (production builds)
+        run: |
+          pnpm turbo run build --filter=@workforce/api --filter=@workforce/web
+          nohup node apps/api/dist/index.js > api.log 2>&1 &
+          (cd apps/web && nohup pnpm exec next start --port 3000 > ../../web.log 2>&1 &)
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8787/api/v1/health >/dev/null && curl -sf http://localhost:3000/login >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat api.log web.log
+          exit 1
+
+      - name: End-to-end smoke test (sign up, dashboard, sign out)
+        run: bash scripts/smoke-web.sh
+
+      - name: Server logs
+        if: failure()
+        run: cat api.log web.log || true
+
+      - name: Stop database
+        if: always()
+        run: docker compose down -v
