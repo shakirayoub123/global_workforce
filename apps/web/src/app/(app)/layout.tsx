@@ -6,19 +6,16 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { getCurrentMembership, getMe } from '@/lib/api-server';
 
-/** Shell for signed-in pages. GET /api/v1/me is the real session check. */
+/** Shell for signed-in admin pages. `GET /api/v1/me` is the real session check. */
 export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const me = await getMe();
   if (!me) redirect('/login');
   // Every signed-in page needs a company the user is active in: set one up first.
   const current = await getCurrentMembership();
   if (!current) redirect('/onboarding');
-
-  // Workers get a full-bleed, phone-first shell (plan §8). Staff see the admin
-  // sidebar + header layout.
-  if (current.role === 'worker') {
-    return <div className="flex min-h-svh flex-col bg-background">{children}</div>;
-  }
+  // Workers live in their own `(worker)` route group with a bare, phone-first
+  // shell (plan §8). A worker who lands here through a stale link goes home.
+  if (current.role === 'worker') redirect('/worker');
 
   return (
     <TooltipProvider delay={0}>

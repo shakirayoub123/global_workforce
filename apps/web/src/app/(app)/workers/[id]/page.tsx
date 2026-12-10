@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { WorkerDocumentsPanel } from '@/components/workers/worker-documents-panel';
 import { WorkerProfileForm } from '@/components/workers/worker-profile-form';
+import { WorkerSignInLinkPanel } from '@/components/workers/worker-sign-in-link-panel';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
@@ -23,14 +24,20 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
     params: { header: { 'x-company-id': current.companyId }, path: { id } },
     cache: 'no-store',
   } as const;
-  const [{ data: worker, response }, { data: documents }, { data: shiftList }] = await Promise.all([
-    api.GET('/api/v1/workers/{id}', request),
-    api.GET('/api/v1/workers/{id}/documents', request),
-    api.GET('/api/v1/shifts', {
-      params: { header: { 'x-company-id': current.companyId } },
-      cache: 'no-store',
-    }),
-  ]);
+  const canEditAdminOnly = current.role === 'admin';
+  const [{ data: worker, response }, { data: documents }, { data: shiftList }, linkRes] =
+    await Promise.all([
+      api.GET('/api/v1/workers/{id}', request),
+      api.GET('/api/v1/workers/{id}/documents', request),
+      api.GET('/api/v1/shifts', {
+        params: { header: { 'x-company-id': current.companyId } },
+        cache: 'no-store',
+      }),
+      // Only admins can read the link metadata; managers skip.
+      canEditAdminOnly
+        ? api.GET('/api/v1/members/workers/{id}/sign-in-link', request)
+        : Promise.resolve({ data: null }),
+    ]);
   if (response.status === 404 || !worker) notFound();
 
   const canEdit = current.role === 'admin';
@@ -81,6 +88,15 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
         canEdit={canEdit}
         initialDocuments={documents?.items ?? []}
       />
+
+      {canEditAdminOnly && (
+        <WorkerSignInLinkPanel
+          workerId={worker.id}
+          workerName={worker.name}
+          companyId={current.companyId}
+          initialLink={linkRes.data ?? null}
+        />
+      )}
     </div>
   );
 }

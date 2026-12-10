@@ -4,6 +4,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins/bearer';
 import { db } from './db.ts';
 import { pinLogin } from '../modules/pin-login/plugin.ts';
+import { workerLink } from '../modules/worker-sign-in-links/plugin.ts';
 import { env } from './env.ts';
 
 /** Where Better Auth's own endpoints are mounted (sign-up, sign-in, sign-out, get-session...). */
@@ -30,7 +31,7 @@ export const auth = betterAuth({
     requireEmailVerification: false,
   },
   // pinLogin: workers sign in with company code + employee code + PIN.
-  plugins: [bearer(), pinLogin()],
+  plugins: [bearer(), pinLogin(), workerLink()],
   advanced: {
     // Ids are UUIDv7 columns, like every other table.
     database: { generateId: () => newId() },

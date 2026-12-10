@@ -13,4 +13,5 @@ export * from './projects.ts';
 export * from './regularizations.ts';
 export * from './tenant.ts';
 export * from './uploads.ts';
+export * from './worker_sign_in_links.ts';
 export * from './workers.ts';

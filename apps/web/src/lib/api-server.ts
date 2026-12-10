@@ -7,12 +7,28 @@ import { COMPANY_COOKIE, pickMembership } from './current-company';
 
 const apiUrl = process.env.API_URL ?? 'http://localhost:8787';
 
+/** The worker-session cookie set by the magic-link consume endpoint. */
+export const WORKER_COOKIE = 'wf_worker';
+
 /** API client for server components, forwarding the visitor's cookies (their session). */
 export async function getServerApi() {
   const cookieHeader = (await cookies()).toString();
   return createApiClient({
     baseUrl: apiUrl,
     headers: cookieHeader ? { cookie: cookieHeader } : {},
+  });
+}
+
+/**
+ * API client for the worker screens: uses the `wf_worker` cookie value as a
+ * Bearer token (via Better Auth's bearer plugin) and skips the cookie header,
+ * so an admin signed in on the same browser is never confused for the worker.
+ */
+export async function getServerWorkerApi() {
+  const token = (await cookies()).get(WORKER_COOKIE)?.value;
+  return createApiClient({
+    baseUrl: apiUrl,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 }
 

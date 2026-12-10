@@ -12,3 +12,4 @@ export * from './projects.ts';
 export * from './regularizations.ts';
 export * from './users.ts';
 export * from './worker_profiles.ts';
+export * from './worker_sign_in_links.ts';

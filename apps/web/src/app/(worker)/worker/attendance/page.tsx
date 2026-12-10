@@ -1,19 +1,40 @@
 import { REGULARIZATION_WINDOW_DAYS } from '@workforce/validators';
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { MyAttendance } from '@/components/attendance/my-attendance';
-import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
+import {
+  WORKER_COOKIE,
+  getCurrentMembership,
+  getMe,
+  getServerApi,
+  getServerWorkerApi,
+} from '@/lib/api-server';
 
 export const metadata: Metadata = { title: 'My attendance' };
 
 /** The worker's last 30 days and their fix requests (plan §6.4 regularisation). */
 export default async function MyAttendancePage() {
-  const [me, current] = await Promise.all([getMe(), getCurrentMembership()]);
-  if (!me || !current) redirect('/login');
-  if (current.role !== 'worker') redirect('/attendance/requests');
+  const token = (await cookies()).get(WORKER_COOKIE)?.value;
 
-  const api = await getServerApi();
-  const header = { 'x-company-id': current.companyId };
+  let companyId: string;
+  let api: Awaited<ReturnType<typeof getServerApi>>;
+
+  if (token) {
+    api = await getServerWorkerApi();
+    const { data: me } = await api.GET('/api/v1/me', { cache: 'no-store' });
+    const worker = me?.memberships.find((m) => m.role === 'worker' && m.status === 'active');
+    if (!me || !worker) redirect('/w/login');
+    companyId = worker.companyId;
+  } else {
+    const [me, current] = await Promise.all([getMe(), getCurrentMembership()]);
+    if (!me || !current) redirect('/w/login');
+    if (current.role !== 'worker') redirect('/attendance/requests');
+    companyId = current.companyId;
+    api = await getServerApi();
+  }
+
+  const header = { 'x-company-id': companyId };
   // The API cuts the range at yesterday in the company's time zone.
   const now = new Date();
   const to = now.toISOString().slice(0, 10);
@@ -30,7 +51,7 @@ export default async function MyAttendancePage() {
 
   return (
     <MyAttendance
-      companyId={current.companyId}
+      companyId={companyId}
       timezone={days.data.timezone}
       days={[...days.data.items].reverse()}
       requests={requests.data?.items ?? []}

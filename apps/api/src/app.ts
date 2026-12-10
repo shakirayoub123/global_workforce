@@ -21,6 +21,7 @@ import { localStorageRoutes } from './modules/storage/local-routes.ts';
 import { uploadsRoutes } from './modules/uploads/routes.ts';
 import { workerDocumentsRoutes } from './modules/workers/documents/routes.ts';
 import { workersRoutes } from './modules/workers/routes.ts';
+import { workerSignInLinksRoutes } from './modules/worker-sign-in-links/routes.ts';
 
 export const API_PREFIX = '/api/v1';
 
@@ -50,6 +51,8 @@ app.on(['GET', 'POST'], `${AUTH_BASE_PATH}/*`, (c) => auth.handler(c.req.raw));
 app.route(`${API_PREFIX}/health`, healthRoutes);
 app.route(`${API_PREFIX}/me`, meRoutes);
 app.route(`${API_PREFIX}/companies`, companiesRoutes);
+// Sibling router at the same prefix for /members/workers/{id}/sign-in-link.
+app.route(`${API_PREFIX}/members`, workerSignInLinksRoutes);
 app.route(`${API_PREFIX}/members`, membersRoutes);
 // /workers/{id}/documents first, like the project sub-routers below.
 app.route(`${API_PREFIX}/workers`, workerDocumentsRoutes);

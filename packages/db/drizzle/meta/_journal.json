@@ -120,6 +120,13 @@
       "when": 1796812731851,
       "tag": "0016_regularizations",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796817770654,
+      "tag": "0017_worker_sign_in_links",
+      "breakpoints": true
     }
   ]
 }

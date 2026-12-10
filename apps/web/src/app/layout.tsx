@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
 import { Outfit } from 'next/font/google';
-import { ThemeProvider } from '@/components/theme-provider';
+import { THEME_INIT_SCRIPT, ThemeProvider } from '@/components/theme-provider';
 import { cn } from '@/lib/utils';
 
 // Outfit is the admin reference's typeface — geometric sans, clean at display sizes,
@@ -20,17 +20,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    // suppressHydrationWarning: next-themes sets the theme class on <html> before React loads.
+    // suppressHydrationWarning: the FOUC script below sets the `dark` class on
+    // <html> before React runs, so its first client render has the right class.
     <html lang="en" suppressHydrationWarning className={cn('h-full font-sans', outfit.variable)}>
+      <head>
+        {/* Inline FOUC-prevention script. `dangerouslySetInnerHTML` streams as
+            static HTML (not a React child), so Next 16's "scripts inside React
+            components" warning doesn't fire. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full antialiased">
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-        >
-          {children}
-        </ThemeProvider>
+        <ThemeProvider defaultTheme="system">{children}</ThemeProvider>
       </body>
     </html>
   );
