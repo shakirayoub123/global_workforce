@@ -1,12 +1,13 @@
 'use client';
 
 import type { Member, Worker } from '@workforce/validators';
-import { KeyRound, MoreHorizontal, Search, Upload, UserPlus } from 'lucide-react';
+import { KeyRound, Link2, MoreHorizontal, Search, Upload, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { initials } from '@/components/app/nav-user';
 import { SetPinDialog } from '@/components/team/worker-dialogs';
+import { SendSignInLinkDialog } from '@/components/workers/send-sign-in-link-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -56,6 +57,7 @@ export function WorkersTable({
   const [workers, setWorkers] = useState(initialWorkers);
   const [query, setQuery] = useState('');
   const [pinFor, setPinFor] = useState<Worker | null>(null);
+  const [sendLinkFor, setSendLinkFor] = useState<Worker | null>(null);
 
   const q = query.trim().toLowerCase();
   const shown = q
@@ -198,6 +200,10 @@ export function WorkersTable({
                             <DropdownMenuItem
                               render={<Link href={`/workers/${w.id}`}>Edit profile</Link>}
                             />
+                            <DropdownMenuItem onClick={() => setSendLinkFor(w)}>
+                              <Link2 />
+                              Send sign-in link
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => setPinFor(w)}>
                               <KeyRound />
                               {w.pinLocked ? 'Unlock with a new PIN' : 'Set new PIN'}
@@ -215,13 +221,28 @@ export function WorkersTable({
       </CardContent>
 
       {canManage && (
-        <SetPinDialog
-          member={pinFor ? asMember(pinFor) : null}
-          onClose={() => setPinFor(null)}
-          companyId={companyId}
-          companyCode={companyCode}
-          onUpdated={onPinUpdated}
-        />
+        <>
+          <SetPinDialog
+            member={pinFor ? asMember(pinFor) : null}
+            onClose={() => setPinFor(null)}
+            companyId={companyId}
+            companyCode={companyCode}
+            onUpdated={onPinUpdated}
+          />
+          <SendSignInLinkDialog
+            target={
+              sendLinkFor
+                ? {
+                    workerId: sendLinkFor.id,
+                    workerName: sendLinkFor.name,
+                    workerPhone: sendLinkFor.profile.phone ?? null,
+                  }
+                : null
+            }
+            companyId={companyId}
+            onClose={() => setSendLinkFor(null)}
+          />
+        </>
       )}
     </Card>
   );

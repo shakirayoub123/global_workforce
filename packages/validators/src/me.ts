@@ -20,6 +20,8 @@ export const meUserSchema = z
 
 export const meMembershipSchema = z
   .object({
+    /** The membership id. Used anywhere the API wants a worker id (e.g. `POST /leaves`). */
+    id: z.uuid(),
     companyId: z.uuid(),
     companyName: z.string(),
     companySlug: z.string(),

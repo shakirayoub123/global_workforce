@@ -19,6 +19,7 @@ const STATUS_LABEL: Record<Leave['status'], string> = {
 /** Worker screen: what is left, ask for leave, and the answers (Night Shift theme). */
 export function MyLeave({
   companyId,
+  workerMembershipId,
   today,
   year,
   balances,
@@ -26,6 +27,10 @@ export function MyLeave({
   types,
 }: {
   companyId: string;
+  /** The current worker's membership id. Sent with POST /leaves so the request works even when
+   *  an admin cookie happens to shadow the worker session in the same browser — the backend
+   *  treats it as a request for this worker in both paths. */
+  workerMembershipId: string;
   today: string;
   year: number;
   balances: LeaveBalance[];
@@ -104,6 +109,7 @@ export function MyLeave({
         {asking && (
           <AskForm
             companyId={companyId}
+            workerMembershipId={workerMembershipId}
             today={today}
             types={types}
             balances={balances}
@@ -184,6 +190,7 @@ export function MyLeave({
 
 function AskForm({
   companyId,
+  workerMembershipId,
   today,
   types,
   balances,
@@ -191,6 +198,7 @@ function AskForm({
   onDone,
 }: {
   companyId: string;
+  workerMembershipId: string;
   today: string;
   types: LeaveType[];
   balances: LeaveBalance[];
@@ -213,7 +221,14 @@ function AskForm({
     try {
       const { error } = await api.POST('/api/v1/leaves', {
         params: { header: { 'x-company-id': companyId } },
-        body: { leaveTypeId, from, to: halfDay ? from : to, halfDay, reason },
+        body: {
+          workerId: workerMembershipId,
+          leaveTypeId,
+          from,
+          to: halfDay ? from : to,
+          halfDay,
+          reason,
+        },
       });
       if (error) setError(error.message);
       else onDone();

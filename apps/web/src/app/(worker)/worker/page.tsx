@@ -72,10 +72,20 @@ export default async function WorkerPage({ searchParams }: { searchParams: Searc
     apiForData = await getServerApi();
   }
 
-  const { data } = await apiForData.GET('/api/v1/attendance/me', {
-    params: { header: { 'x-company-id': companyId } },
-    cache: 'no-store',
-  });
+  const header = { 'x-company-id': companyId };
+  const [{ data }, balances, myTasks] = await Promise.all([
+    apiForData.GET('/api/v1/attendance/me', { params: { header }, cache: 'no-store' }),
+    apiForData.GET('/api/v1/leave-balances', { params: { header, query: {} }, cache: 'no-store' }),
+    apiForData.GET('/api/v1/tasks', { params: { header, query: {} }, cache: 'no-store' }),
+  ]);
+  const openTasks = myTasks.data
+    ? myTasks.data.items.filter((t) => t.status !== 'done').length
+    : null;
+  // Days left this year across leave types that have a limit.
+  const limited = (balances.data?.items ?? []).filter((b) => b.available !== null);
+  const leaveDaysLeft = limited.length
+    ? limited.reduce((sum, b) => sum + Math.max(0, b.available ?? 0), 0)
+    : null;
   // The generated client widens `[lng, lat]` tuples to number[] (D-099); the API validated them.
   const attendance = (data ?? null) as MyAttendanceResponse | null;
 
@@ -90,6 +100,8 @@ export default async function WorkerPage({ searchParams }: { searchParams: Searc
       today={today()}
       attendance={attendance}
       workedMinutesToday={attendance?.workedMinutes ?? 0}
+      leaveDaysLeft={leaveDaysLeft}
+      openTasks={openTasks}
     />
   );
 }

@@ -109,6 +109,10 @@
       "MeMembership": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "companyId": {
             "type": "string",
             "format": "uuid"
@@ -136,6 +140,7 @@
           }
         },
         "required": [
+          "id",
           "companyId",
           "companyName",
           "companySlug",

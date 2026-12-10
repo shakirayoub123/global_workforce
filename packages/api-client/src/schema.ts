@@ -6210,6 +6210,8 @@ export interface components {
         };
         MeMembership: {
             /** Format: uuid */
+            id: string;
+            /** Format: uuid */
             companyId: string;
             companyName: string;
             companySlug: string;

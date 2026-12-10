@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
 import { Outfit } from 'next/font/google';
+import Script from 'next/script';
 import { THEME_INIT_SCRIPT, ThemeProvider } from '@/components/theme-provider';
 import { cn } from '@/lib/utils';
 
@@ -24,10 +25,12 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     // <html> before React runs, so its first client render has the right class.
     <html lang="en" suppressHydrationWarning className={cn('h-full font-sans', outfit.variable)}>
       <head>
-        {/* Inline FOUC-prevention script. `dangerouslySetInnerHTML` streams as
-            static HTML (not a React child), so Next 16's "scripts inside React
-            components" warning doesn't fire. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* FOUC-prevention: runs before React hydrates so <html> gets its
+            `dark` class in the initial paint. `beforeInteractive` is Next 16's
+            approved way to inline a head script without the component warning. */}
+        <Script id="theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
       </head>
       <body className="min-h-full antialiased">
         <ThemeProvider defaultTheme="system">{children}</ThemeProvider>

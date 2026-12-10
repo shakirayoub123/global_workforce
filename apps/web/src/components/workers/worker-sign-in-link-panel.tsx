@@ -1,7 +1,16 @@
 'use client';
 
 import type { WorkerSignInLink } from '@workforce/validators';
-import { AlertTriangle, Check, Copy, ExternalLink, Link as LinkIcon, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  ExternalLink,
+  Link as LinkIcon,
+  MessageCircle,
+  Smartphone,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,11 +21,14 @@ import { cn } from '@/lib/utils';
 export function WorkerSignInLinkPanel({
   workerId,
   workerName,
+  workerPhone,
   companyId,
   initialLink,
 }: {
   workerId: string;
   workerName: string;
+  /** Worker's phone (as entered by the admin). Enables WhatsApp/SMS share buttons. */
+  workerPhone: string | null;
   companyId: string;
   initialLink: WorkerSignInLink | null;
 }) {
@@ -156,10 +168,33 @@ export function WorkerSignInLinkPanel({
               >
                 <ExternalLink className="size-4" /> Open as worker
               </a>
+              {workerPhone && (
+                <>
+                  <a
+                    href={whatsAppShareUrl(workerPhone, shareMessage(workerName, linkUrl))}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                  >
+                    <MessageCircle className="size-4" /> WhatsApp
+                  </a>
+                  <a
+                    href={smsShareUrl(workerPhone, shareMessage(workerName, linkUrl))}
+                    className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
+                  >
+                    <Smartphone className="size-4" /> SMS
+                  </a>
+                </>
+              )}
               <span className="text-xs text-muted-foreground">
                 This token is only shown once. Copy it now.
               </span>
             </div>
+            {!workerPhone && (
+              <p className="text-xs text-muted-foreground">
+                Add a phone to this worker&apos;s profile to send the link over WhatsApp or SMS.
+              </p>
+            )}
           </div>
         )}
 
@@ -202,6 +237,31 @@ function buildLinkUrl(token: string | null): string | null {
   if (!token) return null;
   if (typeof window === 'undefined') return `/worker?wl=${token}`;
   return `${window.location.origin}/worker?wl=${token}`;
+}
+
+function shareMessage(workerName: string, linkUrl: string): string {
+  return `Hi ${workerName}, open this link to sign in: ${linkUrl}`;
+}
+
+/** Digits only, with country code, no +. Indian 10-digit numbers get a 91 prefix. */
+function normalizeForWhatsApp(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length === 10) return `91${digits}`;
+  return digits;
+}
+
+function whatsAppShareUrl(phone: string, text: string): string {
+  const normalized = normalizeForWhatsApp(phone);
+  const encoded = encodeURIComponent(text);
+  return normalized
+    ? `https://wa.me/${normalized}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
+function smsShareUrl(phone: string, text: string): string {
+  // iOS uses `?body=`, Android historically used `?body=` too; both honor it now.
+  return `sms:${phone.replace(/\s+/g, '')}?body=${encodeURIComponent(text)}`;
 }
 
 function formatDate(iso: string | null): string {

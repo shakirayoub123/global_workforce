@@ -148,6 +148,13 @@
       "when": 1796885230048,
       "tag": "0020_task_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796887585265,
+      "tag": "0021_worker_sign_in_links",
+      "breakpoints": true
     }
   ]
 }

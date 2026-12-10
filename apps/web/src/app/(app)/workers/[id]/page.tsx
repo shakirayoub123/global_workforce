@@ -93,6 +93,7 @@ export default async function WorkerDetailPage({ params }: { params: Params }) {
         <WorkerSignInLinkPanel
           workerId={worker.id}
           workerName={worker.name}
+          workerPhone={worker.profile.phone ?? null}
           companyId={current.companyId}
           initialLink={linkRes.data ?? null}
         />

@@ -9,6 +9,7 @@ export async function getMe(user: AuthUser): Promise<MeResponse> {
   // and is limited to the signed-in user's own memberships.
   const rows = await db
     .select({
+      id: memberships.id,
       companyId: companies.id,
       companyName: companies.name,
       companySlug: companies.slug,
