@@ -28,7 +28,12 @@ export type ComputedDay = {
   overtimeMinutes: number;
   missingCheckOut: boolean;
   regularized: boolean;
+  leaveTypeId: string | null;
+  leaveHalfDay: boolean;
 };
+
+/** Approved leave covering the day (S4.4). */
+export type DayLeave = { leaveTypeId: string; halfDay: boolean };
 
 const DAY_MS = 86_400_000;
 
@@ -117,9 +122,44 @@ export function computeDay(input: {
   now: Date;
   /** An approved regularisation's times (S4.3). */
   override?: DayOverride | null;
+  /** Approved leave on this date (S4.4). */
+  leave?: DayLeave | null;
 }): ComputedDay {
   const events = input.override ? overriddenEvents(input.events, input.override) : input.events;
-  return { ...judgeDay({ ...input, events }), regularized: !!input.override };
+  const judged = judgeDay({ ...input, events });
+  const regularized = !!input.override;
+  // Leave matters only on working days; it is not charged on weekly offs or holidays either.
+  if (!input.leave || judged.dayType !== 'working') {
+    return { ...judged, regularized, leaveTypeId: null, leaveHalfDay: false };
+  }
+  const leaveTypeId = input.leave.leaveTypeId;
+  if (!input.leave.halfDay) {
+    // On leave all day: no lateness or overtime is judged, even if they checked in.
+    return {
+      ...judged,
+      status: 'leave',
+      lateMinutes: 0,
+      overtimeMinutes: 0,
+      regularized,
+      leaveTypeId,
+      leaveHalfDay: false,
+    };
+  }
+  // Half a day off: only the other half is expected, and which half is not recorded,
+  // so lateness is not judged. No work at all: the other half is missing (absent).
+  const status: DayStatus = !judged.firstIn
+    ? 'absent'
+    : input.shift && judged.workedMinutes < input.shift.halfDayMinutes
+      ? 'half_day'
+      : 'present';
+  return {
+    ...judged,
+    status,
+    lateMinutes: 0,
+    regularized,
+    leaveTypeId,
+    leaveHalfDay: true,
+  };
 }
 
 export type DayOverride = { checkIn: Date | null; checkOut: Date | null };
@@ -147,7 +187,7 @@ function judgeDay(input: {
   isHoliday: boolean;
   events: DayEvent[];
   now: Date;
-}): Omit<ComputedDay, 'regularized'> {
+}): Omit<ComputedDay, 'regularized' | 'leaveTypeId' | 'leaveHalfDay'> {
   const { date, timezone, shift, events } = input;
   const dayType = dayTypeOf(date, shift, input.isHoliday);
   const firstIn = events.find((e) => e.type === 'check_in')?.capturedAt ?? null;

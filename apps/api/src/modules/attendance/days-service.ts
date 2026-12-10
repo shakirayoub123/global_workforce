@@ -9,6 +9,8 @@ import {
   holidays,
   inArray,
   isNull,
+  leaveRequests,
+  leaveTypes,
   lte,
   memberships,
   regularizationRequests,
@@ -32,6 +34,7 @@ import {
   datesBetween,
   localDate,
   type DayEvent,
+  type DayLeave,
   type DayOverride,
   type DayShift,
 } from './days.ts';
@@ -123,6 +126,12 @@ export async function recomputeDays(
   const to = range.to < yesterday ? range.to : yesterday;
   if (range.from > to) return 0;
 
+  // One recompute per company at a time (held until the transaction ends). Without it the
+  // hourly roll-up could read inputs, an approval commit, and the roll-up then overwrite
+  // the approved day with its stale result. Reads below run after the lock, so they see
+  // everything committed before it was granted.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'days:' + companyId}::text))`);
+
   const workers = await workerCalendars(tx, timezone, userIds);
   if (workers.length === 0) return 0;
   const offDays = await holidayDates(tx, range.from, to);
@@ -181,6 +190,35 @@ export async function recomputeDays(
     fixes.set(`${f.userId}|${f.date}`, { checkIn: f.checkInAt, checkOut: f.checkOutAt });
   }
 
+  // Approved leave overlapping the range, spread over its dates.
+  const leaveRows = await tx
+    .select({
+      userId: leaveRequests.userId,
+      leaveTypeId: leaveRequests.leaveTypeId,
+      fromDate: leaveRequests.fromDate,
+      toDate: leaveRequests.toDate,
+      halfDay: leaveRequests.halfDay,
+    })
+    .from(leaveRequests)
+    .where(
+      and(
+        eq(leaveRequests.status, 'approved'),
+        isNull(leaveRequests.deletedAt),
+        lte(leaveRequests.fromDate, to),
+        gte(leaveRequests.toDate, range.from),
+        inArray(
+          leaveRequests.userId,
+          workers.map((w) => w.userId),
+        ),
+      ),
+    );
+  const leaves = new Map<string, DayLeave>();
+  for (const l of leaveRows) {
+    for (const date of datesBetween(l.fromDate, l.toDate)) {
+      leaves.set(`${l.userId}|${date}`, { leaveTypeId: l.leaveTypeId, halfDay: l.halfDay });
+    }
+  }
+
   const rows = [];
   for (const w of workers) {
     const start = w.joinedOn > range.from ? w.joinedOn : range.from;
@@ -193,6 +231,7 @@ export async function recomputeDays(
         events: events.get(`${w.userId}|${date}`) ?? [],
         now,
         override: fixes.get(`${w.userId}|${date}`) ?? null,
+        leave: leaves.get(`${w.userId}|${date}`) ?? null,
       });
       rows.push({
         companyId,
@@ -222,6 +261,8 @@ export async function recomputeDays(
           overtimeMinutes: sql`excluded.overtime_minutes`,
           missingCheckOut: sql`excluded.missing_check_out`,
           regularized: sql`excluded.regularized`,
+          leaveTypeId: sql`excluded.leave_type_id`,
+          leaveHalfDay: sql`excluded.leave_half_day`,
           computedAt: sql`excluded.computed_at`,
           updatedAt: sql`now()`,
         },
@@ -316,6 +357,9 @@ export async function getAttendanceDays(
         overtimeMinutes: attendanceDays.overtimeMinutes,
         missingCheckOut: attendanceDays.missingCheckOut,
         regularized: attendanceDays.regularized,
+        leaveTypeId: attendanceDays.leaveTypeId,
+        leaveTypeName: leaveTypes.name,
+        leaveHalfDay: attendanceDays.leaveHalfDay,
         computedAt: attendanceDays.computedAt,
       })
       .from(attendanceDays)
@@ -328,6 +372,7 @@ export async function getAttendanceDays(
         ),
       )
       .leftJoin(shifts, eq(shifts.id, attendanceDays.shiftId))
+      .leftJoin(leaveTypes, eq(leaveTypes.id, attendanceDays.leaveTypeId))
       .where(
         and(
           gte(attendanceDays.date, query.from),

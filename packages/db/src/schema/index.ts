@@ -6,6 +6,7 @@ export * from './calendar.ts';
 export * from './companies.ts';
 export * from './documents.ts';
 export * from './invitations.ts';
+export * from './leave.ts';
 export * from './memberships.ts';
 export * from './project_members.ts';
 export * from './projects.ts';

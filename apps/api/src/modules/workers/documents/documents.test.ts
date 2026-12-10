@@ -5,6 +5,7 @@ import {
   inArray,
   memberships,
   newId,
+  leaveTypes,
   shifts,
   users,
   workerProfiles,
@@ -160,6 +161,7 @@ describe.skipIf(!process.env.DATABASE_URL || process.env.STORAGE_DRIVER === 's3'
         await db.delete(workerProfiles).where(inArray(workerProfiles.companyId, companyIds));
         await db.delete(memberships).where(inArray(memberships.companyId, companyIds));
         await db.delete(shifts).where(inArray(shifts.companyId, companyIds));
+        await db.delete(leaveTypes).where(inArray(leaveTypes.companyId, companyIds));
         await db.delete(companies).where(inArray(companies.id, companyIds));
         const ids = [admin, manager, outsider].map((p) => p.userId);
         ids.push(...workerUsers.map((w) => w.userId));

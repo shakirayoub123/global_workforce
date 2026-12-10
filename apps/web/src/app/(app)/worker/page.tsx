@@ -23,10 +23,16 @@ export default async function WorkerPage() {
   if (current.role !== 'worker') redirect('/dashboard');
 
   const api = await getServerApi();
-  const { data } = await api.GET('/api/v1/attendance/me', {
-    params: { header: { 'x-company-id': current.companyId } },
-    cache: 'no-store',
-  });
+  const header = { 'x-company-id': current.companyId };
+  const [{ data }, balances] = await Promise.all([
+    api.GET('/api/v1/attendance/me', { params: { header }, cache: 'no-store' }),
+    api.GET('/api/v1/leave-balances', { params: { header, query: {} }, cache: 'no-store' }),
+  ]);
+  // Days left this year across leave types that have a limit.
+  const limited = (balances.data?.items ?? []).filter((b) => b.available !== null);
+  const leaveDaysLeft = limited.length
+    ? limited.reduce((sum, b) => sum + Math.max(0, b.available ?? 0), 0)
+    : null;
   // The generated client widens `[lng, lat]` tuples to number[] (D-099); the API validated them.
   const attendance = (data ?? null) as MyAttendanceResponse | null;
 
@@ -41,6 +47,7 @@ export default async function WorkerPage() {
       today={today()}
       attendance={attendance}
       workedMinutesToday={attendance?.workedMinutes ?? 0}
+      leaveDaysLeft={leaveDaysLeft}
     />
   );
 }

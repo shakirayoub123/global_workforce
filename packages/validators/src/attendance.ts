@@ -188,6 +188,10 @@ export const attendanceDaySchema = z
     missingCheckOut: z.boolean(),
     /** An approved regularisation set this day's times. */
     regularized: z.boolean(),
+    /** Approved leave on this working day (full or half), else null. */
+    leaveTypeId: z.uuid().nullable(),
+    leaveTypeName: z.string().nullable(),
+    leaveHalfDay: z.boolean(),
     computedAt: z.iso.datetime(),
   })
   .meta({ id: 'AttendanceDay' });
@@ -270,6 +274,8 @@ export const liveWorkerSchema = z
     late: z.boolean(),
     /** Today is a working day for them, their shift has started (plus grace), and no check-in yet. */
     overdue: z.boolean(),
+    /** Approved leave today: `full` (not expected; never late or overdue) or `half`. */
+    onLeave: z.enum(['full', 'half']).nullable(),
     workedMinutes: z.number().int().min(0),
     /** Today's events, oldest first. */
     events: z.array(attendanceEventSchema),

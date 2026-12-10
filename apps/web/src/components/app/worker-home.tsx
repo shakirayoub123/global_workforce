@@ -32,6 +32,7 @@ export function WorkerHome({
   today,
   attendance,
   workedMinutesToday,
+  leaveDaysLeft,
 }: {
   firstName: string;
   companyName: string;
@@ -41,6 +42,8 @@ export function WorkerHome({
   today: string;
   attendance: MyAttendanceResponse | null;
   workedMinutesToday: number;
+  /** Leave days left this year (types with a limit), or null if unknown. */
+  leaveDaysLeft: number | null;
 }) {
   const now = new Date();
   const [, day, month] = today.split(' ');
@@ -66,7 +69,7 @@ export function WorkerHome({
             <p className="text-sm text-red-300">Could not load attendance. Pull to refresh.</p>
           )}
         </HeroStatus>
-        <BentoGrid workedMinutesToday={workedMinutesToday} />
+        <BentoGrid workedMinutesToday={workedMinutesToday} leaveDaysLeft={leaveDaysLeft} />
         <WeekStrip now={now} />
         <SignOut firstName={firstName} />
       </div>
@@ -191,7 +194,13 @@ const TILES: Tile[] = [
   { title: 'Payslips', icon: ReceiptText, value: '—', caption: 'Latest pay run', sprint: 'S8' },
 ];
 
-function BentoGrid({ workedMinutesToday }: { workedMinutesToday: number }) {
+function BentoGrid({
+  workedMinutesToday,
+  leaveDaysLeft,
+}: {
+  workedMinutesToday: number;
+  leaveDaysLeft: number | null;
+}) {
   const hours = Math.floor(workedMinutesToday / 60);
   const minutes = String(workedMinutesToday % 60).padStart(2, '0');
   const tiles: Tile[] = [
@@ -202,7 +211,15 @@ function BentoGrid({ workedMinutesToday }: { workedMinutesToday: number }) {
       sprint: '',
       href: '/worker/attendance',
     },
-    ...TILES.slice(1),
+    TILES[1]!,
+    {
+      ...TILES[2]!,
+      value: leaveDaysLeft === null ? '—' : String(leaveDaysLeft),
+      caption: 'Days left · ask for leave',
+      sprint: '',
+      href: '/worker/leave',
+    },
+    TILES[3]!,
   ];
   return (
     <section className="flex flex-col gap-3">

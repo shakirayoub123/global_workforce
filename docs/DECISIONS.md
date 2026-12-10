@@ -4,6 +4,38 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-09 — Sprint S4, Step 4: Leave
+
+### D-145 Leave types, quotas and default types
+
+`leave_types` has a name, a short code (unique among live types), a yearly quota and a paid flag. `null` quota means no limit. Every company starts with three types: Casual leave (CL) and Sick leave (SL), 12 paid days a year each, and Leave without pay (LWP), unlimited and unpaid. New companies get them on creation; migration 0018 adds them to existing companies. Deleting a type is a soft delete, so leave already taken keeps its type.
+
+Amounts are stored as **half-day units** (integers: 1 = half a day), so half-days need no fractions; the API speaks days in 0.5 steps.
+
+### D-146 Balances are counted, not stored
+
+A balance is quota − approved − pending for a calendar year. The quota is the worker's own row in `leave_balances` if an admin set one (for carry-over or joining mid-year), else the type's yearly quota. Used and pending days are summed from `leave_requests` on every read, so they can't drift from the requests. Pending requests are held back from what is available. Leave belongs to the year of its first day, and a single request can't cross into the next year. There is no automatic carry-over or monthly accrual yet; admins set quotas by hand.
+
+### D-147 What a request charges and what it blocks
+
+A request charges the working days of its range for that worker: their shift's weekly offs and company holidays are skipped. A half day charges half a day and must be a single date. The charge is worked out when the request is made; changing the holiday calendar later doesn't re-charge old requests. A request is refused when it charges nothing (`NO_WORKING_DAYS`), overlaps the worker's pending or approved leave (`OVERLAPS`), or exceeds the balance (`NOT_ENOUGH_BALANCE`). Workers can ask from 30 days back (sick leave after the fact) and any time ahead within the year rule. Checks and insert run under a per-worker advisory lock, so two requests at once can't both pass.
+
+### D-148 Approvals and cancelling
+
+As with fixes (D-143): any admin or manager decides; a rejection needs a note; staff can record leave for a worker, approved at once. The plan's "manager first, admin fallback" has no meaning until managers are scoped to their teams, so there is no routing yet. Notifications at each step wait for S5's notification service.
+
+Workers can withdraw a pending request, and cancel approved leave until its first day; after that only staff can cancel it. Cancelling or approving recomputes the past days in the range.
+
+### D-149 How leave shows in attendance
+
+On a **working day** with approved full-day leave, the day's status is `leave`, with no lateness or overtime judged, even if the worker checked in. Leave on a weekly off or holiday is ignored there. With a **half-day** leave only the other half is expected, and which half isn't recorded: lateness isn't judged; no check-in is `absent`; less than the shift's half-day mark is `half_day`; otherwise `present`. The day keeps `leave_type_id` and `leave_half_day`, so payroll (S7) can pay half a day of paid leave. The live board marks workers on leave today and never counts them as overdue.
+
+### D-150 Day recomputes are serialised per company
+
+`recomputeDays` takes a transaction-scoped advisory lock per company first. Without it, the hourly roll-up could read a day's inputs, an approval could commit, and the roll-up could then write its stale result over the approved day. Recomputes are short, so the queueing costs little.
+
+---
+
 ## 2026-12-09 — Sprint S4, Step 3: Regularisation
 
 ### D-142 A fix replaces the day's times as one span; raw events stay untouched
