@@ -1,12 +1,14 @@
 import { PROJECT_STATUS_LABEL, type ProjectSite } from '@workforce/validators';
-import { ArrowLeft, MapPin } from 'lucide-react';
+import { ArrowLeft, ListChecks, MapPin } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ProjectDetailForm } from '@/components/projects/project-detail-form';
 import { ProjectMembersPanel } from '@/components/projects/project-members-panel';
 import { ProjectSitesPanel } from '@/components/projects/project-sites-panel';
+import { ProgressBar } from '@/components/tasks/task-bits';
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getCurrentMembership, getMe, getServerApi } from '@/lib/api-server';
 
@@ -73,9 +75,32 @@ export default async function ProjectDetailPage({ params }: { params: Params }) 
       </div>
 
       <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <div className="flex flex-col gap-1.5">
+            <CardTitle>Tasks</CardTitle>
+            <CardDescription>
+              {project.taskCount === 0
+                ? 'No tasks yet. Plan the work and assign it to workers.'
+                : `${project.tasksDone} of ${project.taskCount} top-level tasks done.`}
+            </CardDescription>
+          </div>
+          <Link
+            href={`/projects/${project.id}/tasks`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            <ListChecks className="size-4" /> Open tasks
+          </Link>
+        </CardHeader>
+        {project.progress !== null && (
+          <CardContent>
+            <ProgressBar value={project.progress} />
+          </CardContent>
+        )}
+      </Card>
+
+      <Card>
         <CardHeader>
           <CardTitle>Details</CardTitle>
-          <CardDescription>Sites and tasks join this project in later steps.</CardDescription>
         </CardHeader>
         <CardContent>
           <ProjectDetailForm project={project} companyId={current.companyId} canEdit={canEdit} />

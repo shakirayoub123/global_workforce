@@ -4,6 +4,14 @@ Newest first. Each entry: date, decision, why, and what it affects. Add an entry
 
 ---
 
+## 2026-12-10 — Sprint S5, Step 2: Manager task screens
+
+### D-155 Task screens: list, board, task page; no timeline yet
+
+`/projects/[id]/tasks` shows a project's tasks as an indented tree (collapsible, with progress bars) or, with `?view=board`, as a board with one column per status. Cards move between columns with a status select, not drag and drop, which would need a new dependency and is awkward on phones. `/tasks/[id]` edits a task, its people (any active member) and its subtasks; saving sends only the fields that changed, so it doesn't overwrite progress a worker set meanwhile. The projects list and project page show the rolled-up progress. The plan's timeline (Gantt) view is left for later: tasks have only a due date, no start date, so there is nothing to draw bars from yet.
+
+---
+
 ## 2026-12-10 — Sprint S5, Step 1: Tasks API
 
 ### D-151 Tasks are a tree in one table; the parent is fixed

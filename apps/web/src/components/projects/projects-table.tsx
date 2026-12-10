@@ -5,6 +5,7 @@ import { FolderKanban, MapPin, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { ProgressBar } from '@/components/tasks/task-bits';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -116,12 +117,13 @@ export function ProjectsTable({
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="hidden md:table-cell">Dates</TableHead>
+                <TableHead className="w-44 pr-4">Progress</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {shown.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
                     No one matches &ldquo;{query.trim()}&rdquo;.
                   </TableCell>
                 </TableRow>
@@ -168,6 +170,23 @@ export function ProjectsTable({
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground md:table-cell">
                     {dateRange(p.startDate, p.endDate)}
+                  </TableCell>
+                  <TableCell className="pr-4">
+                    {p.progress === null ? (
+                      <Link
+                        href={`/projects/${p.id}/tasks`}
+                        className="text-xs text-muted-foreground hover:underline"
+                      >
+                        No tasks yet
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`/projects/${p.id}/tasks`}
+                        title={`${p.tasksDone} of ${p.taskCount} tasks done`}
+                      >
+                        <ProgressBar value={p.progress} />
+                      </Link>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
